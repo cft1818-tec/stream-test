@@ -99,7 +99,7 @@ export function getAnimeEmbeds(
   const embeds: StreamLink[] = [];
 
   // VS EMBED (Vidstream) আগে রাখা হলো
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 4; i++) {
     embeds.push({
       server: `Vidstream - ${i}`,
       url: `https://anixo.buzz/embed/ani/${anilistId}/${episode}?track=sub&server=${i}`,
@@ -107,7 +107,7 @@ export function getAnimeEmbeds(
       type: 'sub',
     });
   }
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 4; i++) {
     embeds.push({
       server: `Vidstream - ${i}`,
       url: `https://anixo.buzz/embed/ani/${anilistId}/${episode}?track=dub&server=${i}`,
