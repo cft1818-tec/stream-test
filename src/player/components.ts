@@ -14,6 +14,18 @@ function firstUrl(arr: any[]): string {
   return arr[0].url || '';
 }
 
+function emptyState(title: string, subtitle: string): string {
+  return `
+    <div class="empty-state" role="status">
+      <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="14" rx="3"></rect>
+        <path d="M10 9.5l4.5 2.5L10 14.5z" fill="currentColor" stroke="none"></path>
+      </svg>
+      <div class="empty-title">${escapeHtml(title)}</div>
+      <div class="empty-sub">${escapeHtml(subtitle)}</div>
+    </div>`;
+}
+
 export function resolveInitialUrl(
   type: string,
   defaultTab: string,
@@ -150,29 +162,29 @@ export function renderServerContents(
     const kaiDub = aniEmbeds.filter(e => e.server === 'KAI HD' && e.type === 'dub');
 
     const mainContent = reanime.length > 0
-      ? makeGroups(defaultTab === 'main-hd', [
+      ? (makeGroups(defaultTab === 'main-hd', [
           { label: 'SUB', streams: subReanime },
           { label: 'DUB', streams: dubReanime }
-        ])
-      : "<div class='empty-msg'>[MAIN HD] doesn't have this stream</div>";
+        ]) || emptyState('No streams in MAIN HD', 'Try VS EMBED, H EMBED or KAI EMBED.'))
+      : emptyState('No streams in MAIN HD', 'Try VS EMBED, H EMBED or KAI EMBED.');
 
     const vsContent = (vsSub.length || vsDub.length)
       ? makeGroups(defaultTab === 'vs-embed', [
           { label: 'SUB', streams: vsSub },
           { label: 'DUB', streams: vsDub }
         ])
-      : '<div class="empty-msg">No streams found</div>';
+      : emptyState('No streams in VS EMBED', 'Try another tab or choose a different server.');
 
     const hContent = hPlay.length
       ? makePlainList(defaultTab === 'h-embed', hPlay)
-      : '<div class="empty-msg">No streams found</div>';
+      : emptyState('No streams in H EMBED', 'Try VS EMBED or KAI EMBED.');
 
     const kaiContent = (kaiSub.length || kaiDub.length)
       ? makeGroups(defaultTab === 'kai-embed', [
           { label: 'SUB', streams: kaiSub },
           { label: 'DUB', streams: kaiDub }
         ])
-      : '<div class="empty-msg">No streams found</div>';
+      : emptyState('No streams in KAI EMBED', 'Try another tab or choose a different server.');
 
     return `
       <div class="server-content ${defaultTab === 'main-hd' ? 'active' : ''}" id="tab-main-hd">
@@ -193,12 +205,12 @@ export function renderServerContents(
     `;
   } else {
     const mainContent = tooniboy.length > 0
-      ? makePlainList(defaultTab === 'main', tooniboy)
-      : "<div class='empty-msg'>[MAIN] doesn't have this stream</div>";
+      ? (makePlainList(defaultTab === 'main', tooniboy) || emptyState('No streams in MAIN', 'Try the EMBEDS tab or pick another provider.'))
+      : emptyState('No streams in MAIN', 'Try the EMBEDS tab or pick another provider.');
 
     const embedsContent = tmdbEmbeds.length > 0
       ? makePlainList(defaultTab === 'embeds', tmdbEmbeds)
-      : '<div class="empty-msg">No streams found</div>';
+      : emptyState('No streams in EMBEDS', 'Try another provider or switch to MAIN.');
 
     return `
       <div class="server-content ${defaultTab === 'main' ? 'active' : ''}" id="tab-main">
