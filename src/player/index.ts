@@ -21,7 +21,7 @@ export function generatePlayerHTML(
   const tmdbEmbeds = streams.filter(s => s.source === 'embed' && type !== 'ani');
   const aniEmbeds = streams.filter(s => s.source === 'embed' && type === 'ani');
 
-  // Default Tab Logic (Priority Based) — আগের মতোই
+  // Default Tab Logic (Priority Based) — পুরনো আচরণ হুবহু
   let defaultTab = '';
   if (type === 'ani') {
     if (reanimeStreams.length > 0) {
@@ -67,7 +67,7 @@ export function generatePlayerHTML(
 </head>
 <body>
   <div id="player-wrapper">
-    <iframe id="video-frame"${iframeSrcAttr} allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture" referrerpolicy="no-referrer"></iframe>
+    <iframe id="video-frame"${iframeSrcAttr} allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
 
     <div id="menu-backdrop" data-action="backdrop" aria-hidden="true"></div>
     <div id="glass-spinner" aria-hidden="true"></div>
