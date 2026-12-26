@@ -19,7 +19,6 @@ export const getPlayerScripts = () => `
 
   const wrapper = document.getElementById('player-wrapper');
   const menu = document.getElementById('server-menu');
-  const backdrop = document.getElementById('menu-backdrop');
   const spinner = document.getElementById('glass-spinner');
   const toast = document.getElementById('toast-notification');
   const floatBtn = document.getElementById('float-btn');
@@ -34,6 +33,7 @@ export const getPlayerScripts = () => `
   const MOVE_CANCEL = 10;
   const MIN_LOAD_SPIN = 260;
   const LOAD_WATCHDOG_MS = 10000;
+  const SWALLOW_MS = 160;
 
   const SIZE_KEY = 'sb_size_v2';
   const OPACITY_KEY = 'sb_opacity_v2';
@@ -480,6 +480,23 @@ export const getPlayerScripts = () => `
     }, LOAD_WATCHDOG_MS);
   }
 
+  // ── Swallow the single synthetic click that follows an open-tap ──
+  let swallowClickUntil = 0;
+
+  function suppressNextClick() {
+    swallowClickUntil = nowMs() + SWALLOW_MS;
+  }
+
+  document.addEventListener('click', function(e) {
+    if (swallowClickUntil && nowMs() <= swallowClickUntil) {
+      swallowClickUntil = 0;
+      e.stopPropagation();
+      if (e.cancelable) e.preventDefault();
+      if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+    }
+  }, true);
+
+  // ── Pointer / Drag ──
   let pressTimer = null;
   let activePointerId = null;
   let isDragging = false;
@@ -500,11 +517,14 @@ export const getPlayerScripts = () => `
   function onFloatPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
+    // Recover cleanly if a previous gesture didn't finish.
     if (activePointerId !== null) {
-      let stillCaptured = false;
-      try { stillCaptured = floatBtn.hasPointerCapture(activePointerId); } catch (err) { stillCaptured = false; }
-      if (stillCaptured) return;
+      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+      try { floatBtn.releasePointerCapture(activePointerId); } catch (err) {}
       activePointerId = null;
+      isDragging = false;
+      moved = false;
+      floatBtn.classList.remove('dragging');
     }
 
     activePointerId = e.pointerId;
@@ -525,6 +545,8 @@ export const getPlayerScripts = () => `
         try { navigator.vibrate(30); } catch (err) {}
       }
     }, HOLD_MS);
+
+    if (e.cancelable) e.preventDefault();
   }
 
   function onPointerMove(e) {
@@ -554,16 +576,18 @@ export const getPlayerScripts = () => `
     const wasMoved = moved;
     const dx = Math.abs(e.clientX - startX);
     const dy = Math.abs(e.clientY - startY);
-    try { floatBtn.releasePointerCapture(e.pointerId); } catch (err) {}
+
     activePointerId = null;
     isDragging = false;
     moved = false;
     floatBtn.classList.remove('dragging');
+    try { floatBtn.releasePointerCapture(e.pointerId); } catch (err) {}
 
     if (wasDragging) {
       if (!cancelled) saveFloatPosition();
     } else if (!wasMoved && !cancelled && dx <= MOVE_CANCEL && dy <= MOVE_CANCEL) {
       toggleMenu();
+      suppressNextClick();
     }
   }
 
@@ -573,17 +597,16 @@ export const getPlayerScripts = () => `
   window.addEventListener('pointercancel', function(e) { endPointer(e, true); });
 
   floatBtn.addEventListener('lostpointercapture', function(e) {
-    if (activePointerId === e.pointerId) {
+    if (activePointerId !== null && activePointerId === e.pointerId) {
       resetPointerState();
     }
   });
 
   floatBtn.addEventListener('contextmenu', function(e) { e.preventDefault(); });
-  floatBtn.addEventListener('keydown', function(e) {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      toggleMenu();
-    }
+
+  // Keyboard accessibility (detail === 0 → keyboard-generated click)
+  floatBtn.addEventListener('click', function(e) {
+    if (e.detail === 0) toggleMenu();
   });
 
   // Ripple
@@ -607,7 +630,7 @@ export const getPlayerScripts = () => `
     }, 600);
   });
 
-  // Event delegation with closed-menu guard
+  // Event delegation with strict guards
   document.addEventListener('click', function(e) {
     const el = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
     if (!el) return;
@@ -616,6 +639,7 @@ export const getPlayerScripts = () => `
     const isBackdrop = (el.id === 'menu-backdrop') || !!el.closest('#menu-backdrop');
 
     if ((insideMenu || isBackdrop) && !menuOpen) return;
+    if ((action === 'server' || action === 'tab') && !menuOpen) return;
 
     if (action === 'server') {
       switchServer(
