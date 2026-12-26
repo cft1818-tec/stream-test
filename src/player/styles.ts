@@ -14,7 +14,7 @@ export const getPlayerStyles = () => `
     --danger: #F87171;
     --danger-soft: rgba(248, 113, 113, 0.12);
     --btn-size: 40px;
-    --btn-opacity: 0.6;
+    --btn-opacity: 0.5;
     --shadow-menu: 0 24px 70px rgba(0, 0, 0, 0.72), 0 2px 10px rgba(0, 0, 0, 0.45);
   }
 
@@ -96,6 +96,9 @@ export const getPlayerStyles = () => `
     pointer-events: auto;
     transition: opacity 0.2s ease, visibility 0s;
   }
+  #player-wrapper:not(.menu-open) #menu-backdrop {
+    pointer-events: none !important;
+  }
 
   /* Ripple */
   .has-ripple { position: relative; overflow: hidden; }
@@ -111,11 +114,13 @@ export const getPlayerStyles = () => `
     to { transform: scale(4); opacity: 0; }
   }
 
-  /* Floating trigger */
+  /* Floating trigger (default top-right) */
   #float-btn {
     position: absolute;
+    top: 12px;
     right: 12px;
-    bottom: 12px;
+    bottom: auto;
+    left: auto;
     width: var(--btn-size);
     height: var(--btn-size);
     padding: 0;
@@ -167,6 +172,7 @@ export const getPlayerStyles = () => `
     max-width: 400px;
     height: 85%;
     max-height: 85%;
+    max-height: min(85%, 460px);
     background: var(--glass-bg);
     backdrop-filter: blur(24px) saturate(145%);
     -webkit-backdrop-filter: blur(24px) saturate(145%);
@@ -189,6 +195,10 @@ export const getPlayerStyles = () => `
     transform: translate(-50%, -50%) scale(1);
     pointer-events: auto;
     transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s;
+  }
+  #server-menu:not(.open),
+  #server-menu:not(.open) * {
+    pointer-events: none !important;
   }
 
   /* Top navigation */
@@ -389,7 +399,7 @@ export const getPlayerStyles = () => `
   }
 
   .srv-btn {
-    min-height: 40px;
+    min-height: 42px;
     background: rgba(255, 255, 255, 0.055);
     border: 1px solid rgba(255, 255, 255, 0.06);
     color: #DDE1E7;
@@ -435,16 +445,43 @@ export const getPlayerStyles = () => `
   }
   .srv-btn.active .green-dot { display: block; }
 
-  .empty-msg {
-    font-size: 12.5px;
-    color: var(--text-muted);
+  /* Premium empty state */
+  .empty-state {
+    margin: auto 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     text-align: center;
-    padding: 18px 12px;
-    line-height: 1.5;
+    gap: 6px;
+    padding: 16px 10px;
+    color: var(--text-muted);
+  }
+  .empty-icon {
+    width: 30px;
+    height: 30px;
+    color: var(--text-muted);
+    opacity: 0.55;
+    flex: 0 0 auto;
+  }
+  .empty-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: 0.01em;
+    line-height: 1.35;
+  }
+  .empty-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+    line-height: 1.45;
+    max-width: 240px;
   }
 
   /* Settings */
   .settings-view {
+    flex: 1 1 auto;
+    min-height: 0;
     padding: 4px 2px;
     gap: 18px;
     overflow-y: auto;
@@ -516,14 +553,28 @@ export const getPlayerStyles = () => `
     line-height: 1.5;
     margin-top: 2px;
   }
+  .settings-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 2px;
+  }
   .reset-btn {
-    align-self: flex-start;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    line-height: 1.1;
+    white-space: nowrap;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.09);
     color: var(--text);
     font-size: 12px;
     font-weight: 600;
-    padding: 8px 12px;
+    padding: 0 12px;
     border-radius: 9px;
     cursor: pointer;
     transition: background 0.2s ease, border-color 0.2s ease;
@@ -616,12 +667,17 @@ export const getPlayerStyles = () => `
   #player-wrapper.is-compact .group { gap: 4px; }
   #player-wrapper.is-compact .group-label { font-size: 9.5px; margin-top: 1px; }
   #player-wrapper.is-compact .btn-grid { gap: 6px; }
-  #player-wrapper.is-compact .srv-btn { min-height: 38px; padding: 7px 9px; font-size: 12.5px; border-radius: 9px; }
+  #player-wrapper.is-compact .srv-btn { min-height: 40px; padding: 7px 9px; font-size: 12.5px; border-radius: 9px; }
   #player-wrapper.is-compact .settings-view { gap: 14px; padding: 2px 0; }
   #player-wrapper.is-compact .setting-item { gap: 8px; }
   #player-wrapper.is-compact .setting-hint { font-size: 10.5px; }
+  #player-wrapper.is-compact .settings-actions { gap: 6px; }
+  #player-wrapper.is-compact .reset-btn { min-height: 32px; font-size: 11.5px; padding: 0 10px; border-radius: 8px; }
   #player-wrapper.is-compact #toast-notification { top: 6px; padding: 6px 12px; font-size: 11px; }
-  #player-wrapper.is-compact .empty-msg { padding: 12px 8px; font-size: 12px; }
+  #player-wrapper.is-compact .empty-state { padding: 10px 8px; gap: 5px; }
+  #player-wrapper.is-compact .empty-icon { width: 24px; height: 24px; }
+  #player-wrapper.is-compact .empty-title { font-size: 12px; }
+  #player-wrapper.is-compact .empty-sub { font-size: 10.5px; }
 
   #player-wrapper.is-ultra-compact #server-menu {
     width: 98%;
@@ -645,15 +701,19 @@ export const getPlayerStyles = () => `
   #player-wrapper.is-ultra-compact .group { gap: 3px; }
   #player-wrapper.is-ultra-compact .group-label { font-size: 9px; margin-top: 0; }
   #player-wrapper.is-ultra-compact .btn-grid { gap: 4px; }
-  #player-wrapper.is-ultra-compact .srv-btn { min-height: 36px; padding: 6px 8px; font-size: 12px; border-radius: 8px; gap: 6px; }
+  #player-wrapper.is-ultra-compact .srv-btn { min-height: 38px; padding: 6px 8px; font-size: 12px; border-radius: 8px; gap: 6px; }
   #player-wrapper.is-ultra-compact .green-dot { width: 6px; height: 6px; }
   #player-wrapper.is-ultra-compact .settings-view { gap: 12px; padding: 0; }
   #player-wrapper.is-ultra-compact .setting-label { font-size: 12px; }
   #player-wrapper.is-ultra-compact .setting-hint { display: none; }
   #player-wrapper.is-ultra-compact .setting-slider { height: 3px; }
-  #player-wrapper.is-ultra-compact .reset-btn { padding: 6px 10px; font-size: 11.5px; }
+  #player-wrapper.is-ultra-compact .settings-actions { gap: 6px; }
+  #player-wrapper.is-ultra-compact .reset-btn { min-height: 30px; font-size: 10.5px; padding: 0 8px; border-radius: 8px; }
   #player-wrapper.is-ultra-compact #toast-notification { top: 4px; padding: 5px 10px; font-size: 10.5px; }
-  #player-wrapper.is-ultra-compact .empty-msg { padding: 10px 6px; font-size: 11.5px; }
+  #player-wrapper.is-ultra-compact .empty-state { padding: 8px 6px; gap: 4px; }
+  #player-wrapper.is-ultra-compact .empty-icon { width: 20px; height: 20px; }
+  #player-wrapper.is-ultra-compact .empty-title { font-size: 11.5px; }
+  #player-wrapper.is-ultra-compact .empty-sub { font-size: 10px; max-width: 200px; }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
