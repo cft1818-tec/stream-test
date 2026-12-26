@@ -19,6 +19,7 @@ export const getPlayerScripts = () => `
 
   const wrapper = document.getElementById('player-wrapper');
   const menu = document.getElementById('server-menu');
+  const backdrop = document.getElementById('menu-backdrop');
   const spinner = document.getElementById('glass-spinner');
   const toast = document.getElementById('toast-notification');
   const floatBtn = document.getElementById('float-btn');
@@ -30,11 +31,15 @@ export const getPlayerScripts = () => `
   if (!wrapper || !menu || !floatBtn) return;
 
   const HOLD_MS = 500;
-  const MOVE_CANCEL = 8;
+  const MOVE_CANCEL = 10;
   const MIN_LOAD_SPIN = 260;
   const LOAD_WATCHDOG_MS = 10000;
 
-  // Safe storage wrapper (never throws in private/blocked storage environments)
+  const SIZE_KEY = 'sb_size_v2';
+  const OPACITY_KEY = 'sb_opacity_v2';
+  const POS_KEY = 'sb_pos_v2';
+
+  // Safe storage wrapper
   const storage = (function() {
     try {
       const k = '__sb_probe__';
@@ -55,8 +60,12 @@ export const getPlayerScripts = () => `
     return Math.min(max, Math.max(min, n));
   }
 
+  function nowMs() {
+    return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+  }
+
   let currentSize = 50;
-  let currentOpacity = 60;
+  let currentOpacity = 50;
 
   function getBtnPx() {
     return 20 + (currentSize / 100) * 60;
@@ -70,7 +79,7 @@ export const getPlayerScripts = () => `
   }
 
   function applyOpacity(val) {
-    val = clampNum(parseInt(val, 10) || 60, 10, 100);
+    val = clampNum(parseInt(val, 10) || 50, 10, 100);
     currentOpacity = val;
     document.documentElement.style.setProperty('--btn-opacity', String(val / 100));
   }
@@ -96,19 +105,19 @@ export const getPlayerScripts = () => `
     if (opacityVal) opacityVal.textContent = currentOpacity + '%';
   }
 
-  const savedSizeRaw = storage.getItem('btn_size');
-  const savedOpacityRaw = storage.getItem('btn_opacity');
+  const savedSizeRaw = storage.getItem(SIZE_KEY);
+  const savedOpacityRaw = storage.getItem(OPACITY_KEY);
   const savedSize = parseInt(savedSizeRaw || '50', 10);
-  const savedOpacity = parseInt(savedOpacityRaw || '60', 10);
+  const savedOpacity = parseInt(savedOpacityRaw || '50', 10);
   applySize(isNaN(savedSize) ? 50 : savedSize);
-  applyOpacity(isNaN(savedOpacity) ? 60 : savedOpacity);
+  applyOpacity(isNaN(savedOpacity) ? 50 : savedOpacity);
   syncSliderUI();
 
   function updateSize(val) {
     applySize(val);
     if (sizeVal) sizeVal.textContent = currentSize + '%';
     if (sizeSlider) setSliderFill(sizeSlider, currentSize);
-    storage.setItem('btn_size', String(currentSize));
+    storage.setItem(SIZE_KEY, String(currentSize));
     if (floatInitialized) clampFloat();
   }
 
@@ -116,7 +125,17 @@ export const getPlayerScripts = () => `
     applyOpacity(val);
     if (opacityVal) opacityVal.textContent = currentOpacity + '%';
     if (opacitySlider) setSliderFill(opacitySlider, currentOpacity);
-    storage.setItem('btn_opacity', String(currentOpacity));
+    storage.setItem(OPACITY_KEY, String(currentOpacity));
+  }
+
+  function resetStyleSettings() {
+    applySize(50);
+    applyOpacity(50);
+    storage.setItem(SIZE_KEY, '50');
+    storage.setItem(OPACITY_KEY, '50');
+    syncSliderUI();
+    if (floatInitialized) clampFloat();
+    showToast('Size & opacity reset', 1800);
   }
 
   if (sizeSlider) {
@@ -126,7 +145,6 @@ export const getPlayerScripts = () => `
     opacitySlider.addEventListener('input', function() { updateOpacity(this.value); });
   }
 
-  // Compact mode based on wrapper size
   function updateCompactMode() {
     const h = wrapper.clientHeight || 0;
     const ultra = h > 0 && h <= 200;
@@ -135,14 +153,14 @@ export const getPlayerScripts = () => `
     wrapper.classList.toggle('is-compact', compact);
   }
 
-  // Float position
   let floatInitialized = false;
 
   function positionFloat(x, y) {
+    if (!isFinite(x) || !isFinite(y)) return;
     floatBtn.style.right = 'auto';
     floatBtn.style.bottom = 'auto';
-    floatBtn.style.left = x + 'px';
-    floatBtn.style.top = y + 'px';
+    floatBtn.style.left = Math.max(0, x) + 'px';
+    floatBtn.style.top = Math.max(0, y) + 'px';
   }
 
   function clampFloat() {
@@ -165,12 +183,12 @@ export const getPlayerScripts = () => `
     const w = wrapper.clientWidth || 0;
     const h = wrapper.clientHeight || 0;
     const size = getBtnPx();
-    positionFloat(Math.max(0, w - size - 12), Math.max(0, h - size - 12));
+    positionFloat(Math.max(0, w - size - 12), 12);
   }
 
   function saveFloatPosition() {
     try {
-      storage.setItem('btn_pos', JSON.stringify({
+      storage.setItem(POS_KEY, JSON.stringify({
         x: floatBtn.offsetLeft,
         y: floatBtn.offsetTop
       }));
@@ -179,7 +197,7 @@ export const getPlayerScripts = () => `
 
   function restoreFloatPosition() {
     let applied = false;
-    const raw = storage.getItem('btn_pos');
+    const raw = storage.getItem(POS_KEY);
     if (raw) {
       try {
         const pos = JSON.parse(raw);
@@ -200,13 +218,14 @@ export const getPlayerScripts = () => `
     floatInitialized = true;
   }
 
-  // Menu
   let menuOpen = false;
+  let currentUrl = '';
+  let currentTabId = '';
 
   function updateNavIndicator() {
-    const indicator = document.querySelector('.nav-indicator');
-    const container = document.querySelector('.menu-nav-btns');
-    const active = document.querySelector('.nav-btn.active');
+    const indicator = menu.querySelector('.nav-indicator');
+    const container = menu.querySelector('.menu-nav-btns');
+    const active = menu.querySelector('.nav-btn.active');
     if (!indicator || !container || !active) return;
     const cRect = container.getBoundingClientRect();
     const aRect = active.getBoundingClientRect();
@@ -219,7 +238,7 @@ export const getPlayerScripts = () => `
   }
 
   function initTabAnimations() {
-    document.querySelectorAll('.tab-text').forEach(function(el) {
+    menu.querySelectorAll('.tab-text').forEach(function(el) {
       const parent = el.parentElement;
       if (!parent) return;
       el.classList.remove('slide');
@@ -237,11 +256,14 @@ export const getPlayerScripts = () => `
   }
 
   function scrollActiveTabIntoView(smooth) {
-    const tabs = document.querySelector('.tabs-container');
-    const active = tabs ? tabs.querySelector('.tab-btn.active') : null;
-    if (!tabs || !active) return;
-    const target = active.offsetLeft - (tabs.clientWidth - active.offsetWidth) / 2;
-    const left = Math.max(0, target);
+    const tabs = menu.querySelector('.tabs-container');
+    if (!tabs) return;
+    const active = tabs.querySelector('.tab-btn.active');
+    if (!active) return;
+    const tabsRect = tabs.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    const targetLeft = tabs.scrollLeft + (activeRect.left - tabsRect.left) - (tabs.clientWidth - activeRect.width) / 2;
+    const left = Math.max(0, targetLeft);
     if (smooth && tabs.scrollTo) {
       tabs.scrollTo({ left: left, behavior: 'smooth' });
     } else {
@@ -251,14 +273,14 @@ export const getPlayerScripts = () => `
 
   function switchMenuView(view) {
     if (view !== 'server' && view !== 'settings') return;
-    document.querySelectorAll('.nav-btn').forEach(function(b) {
+    menu.querySelectorAll('.nav-btn').forEach(function(b) {
       b.classList.remove('active');
       b.setAttribute('aria-pressed', 'false');
     });
-    document.querySelectorAll('.menu-view').forEach(function(v) {
+    menu.querySelectorAll('.menu-view').forEach(function(v) {
       v.classList.remove('active');
     });
-    const btn = document.querySelector('.nav-btn[data-view="' + view + '"]');
+    const btn = menu.querySelector('.nav-btn[data-view="' + view + '"]');
     if (btn) {
       btn.classList.add('active');
       btn.setAttribute('aria-pressed', 'true');
@@ -274,12 +296,70 @@ export const getPlayerScripts = () => `
     }
   }
 
+  function switchServerTab(tabId, btn, instant) {
+    if (!tabId || !btn) return;
+    const parent = btn.closest('.tabs-container');
+    if (parent) {
+      parent.querySelectorAll('.tab-btn').forEach(function(b) {
+        b.classList.remove('active');
+      });
+    }
+    btn.classList.add('active');
+    const menuView = document.getElementById('view-server');
+    if (menuView) {
+      menuView.querySelectorAll('.server-content').forEach(function(c) {
+        c.classList.remove('active');
+      });
+    }
+    const target = document.getElementById('tab-' + tabId);
+    if (target) target.classList.add('active');
+    scrollActiveTabIntoView(!instant);
+    requestAnimationFrame(initTabAnimations);
+  }
+
+  function syncMenuToCurrentServer() {
+    let activeBtn = menu.querySelector('.srv-btn.active');
+    if (!activeBtn && currentUrl) {
+      const allBtns = menu.querySelectorAll('.srv-btn');
+      for (let i = 0; i < allBtns.length; i++) {
+        if (allBtns[i].getAttribute('data-url') === currentUrl) {
+          activeBtn = allBtns[i];
+          break;
+        }
+      }
+    }
+    let tabId = currentTabId;
+    if (activeBtn) {
+      const content = activeBtn.closest('.server-content');
+      if (content && content.id && content.id.indexOf('tab-') === 0) {
+        tabId = content.id.slice(4);
+        currentTabId = tabId;
+      }
+    }
+    if (tabId) {
+      const tabBtn = menu.querySelector('.tabs-container .tab-btn[data-tab="' + tabId + '"]');
+      if (tabBtn) switchServerTab(tabId, tabBtn, true);
+    }
+    requestAnimationFrame(function() {
+      const active = menu.querySelector('.server-content.active .srv-btn.active');
+      if (!active) return;
+      const sc = active.closest('.server-content');
+      if (!sc) return;
+      const scRect = sc.getBoundingClientRect();
+      const activeRect = active.getBoundingClientRect();
+      const targetTop = sc.scrollTop + (activeRect.top - scRect.top) - (sc.clientHeight - activeRect.height) / 2;
+      sc.scrollTop = Math.max(0, targetTop);
+    });
+  }
+
   function openMenu() {
     menuOpen = true;
     wrapper.classList.add('menu-open');
     menu.classList.add('open');
+    menu.removeAttribute('inert');
     menu.setAttribute('aria-hidden', 'false');
     switchMenuView('server');
+    syncMenuToCurrentServer();
     updateCompactMode();
     requestAnimationFrame(function() {
       updateNavIndicator();
@@ -298,6 +378,7 @@ export const getPlayerScripts = () => `
     wrapper.classList.remove('menu-open');
     menu.classList.remove('open');
     menu.setAttribute('aria-hidden', 'true');
+    menu.setAttribute('inert', '');
   }
 
   function toggleMenu() {
@@ -305,27 +386,6 @@ export const getPlayerScripts = () => `
     else openMenu();
   }
 
-  function switchServerTab(tabId, btn) {
-    if (!tabId || !btn) return;
-    const parent = btn.closest('.tabs-container');
-    if (parent) {
-      parent.querySelectorAll('.tab-btn').forEach(function(b) {
-        b.classList.remove('active');
-      });
-    }
-    btn.classList.add('active');
-    const menuView = document.getElementById('view-server');
-    if (menuView) {
-      menuView.querySelectorAll('.server-content').forEach(function(c) {
-        c.classList.remove('active');
-      });
-    }
-    const target = document.getElementById('tab-' + tabId);
-    if (target) target.classList.add('active');
-    scrollActiveTabIntoView(true);
-  }
-
-  // Toast
   let toastTimer = null;
 
   function showToast(msg, duration) {
@@ -339,7 +399,6 @@ export const getPlayerScripts = () => `
     }, duration || 2200);
   }
 
-  // Server switching (reliable iframe replacement + token guard)
   let navToken = 0;
   let loadWatchdog = null;
   let slowNotice = null;
@@ -352,7 +411,15 @@ export const getPlayerScripts = () => `
     if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
     if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
 
-    document.querySelectorAll('.srv-btn').forEach(function(b) {
+    currentUrl = url;
+    if (btn) {
+      const content = btn.closest('.server-content');
+      if (content && content.id && content.id.indexOf('tab-') === 0) {
+        currentTabId = content.id.slice(4);
+      }
+    }
+
+    menu.querySelectorAll('.srv-btn').forEach(function(b) {
       b.classList.remove('active');
     });
     if (btn) btn.classList.add('active');
@@ -360,7 +427,7 @@ export const getPlayerScripts = () => `
     closeMenu();
     if (spinner) spinner.classList.add('show');
 
-    const spinStart = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+    const spinStart = nowMs();
     const name = serverName || 'server';
 
     const newIframe = document.createElement('iframe');
@@ -371,8 +438,7 @@ export const getPlayerScripts = () => `
     newIframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
 
     function hideSpinnerAfterMin() {
-      const now = (window.performance && window.performance.now) ? window.performance.now() : Date.now();
-      const remaining = Math.max(0, MIN_LOAD_SPIN - (now - spinStart));
+      const remaining = Math.max(0, MIN_LOAD_SPIN - (nowMs() - spinStart));
       setTimeout(function() {
         if (token !== navToken) return;
         if (spinner) spinner.classList.remove('show');
@@ -414,7 +480,6 @@ export const getPlayerScripts = () => `
     }, LOAD_WATCHDOG_MS);
   }
 
-  // Pointer / Drag
   let pressTimer = null;
   let activePointerId = null;
   let isDragging = false;
@@ -424,9 +489,24 @@ export const getPlayerScripts = () => `
   let initialX = 0;
   let initialY = 0;
 
+  function resetPointerState() {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+    activePointerId = null;
+    isDragging = false;
+    moved = false;
+    floatBtn.classList.remove('dragging');
+  }
+
   function onFloatPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (activePointerId !== null) return;
+
+    if (activePointerId !== null) {
+      let stillCaptured = false;
+      try { stillCaptured = floatBtn.hasPointerCapture(activePointerId); } catch (err) { stillCaptured = false; }
+      if (stillCaptured) return;
+      activePointerId = null;
+    }
+
     activePointerId = e.pointerId;
     moved = false;
     isDragging = false;
@@ -434,6 +514,7 @@ export const getPlayerScripts = () => `
     startY = e.clientY;
     initialX = floatBtn.offsetLeft;
     initialY = floatBtn.offsetTop;
+
     try { floatBtn.setPointerCapture(e.pointerId); } catch (err) {}
     if (pressTimer) clearTimeout(pressTimer);
     pressTimer = setTimeout(function() {
@@ -444,7 +525,6 @@ export const getPlayerScripts = () => `
         try { navigator.vibrate(30); } catch (err) {}
       }
     }, HOLD_MS);
-    e.preventDefault();
   }
 
   function onPointerMove(e) {
@@ -464,7 +544,7 @@ export const getPlayerScripts = () => `
     newX = Math.min(Math.max(0, newX), Math.max(0, w - size));
     newY = Math.min(Math.max(0, newY), Math.max(0, h - size));
     positionFloat(newX, newY);
-    e.preventDefault();
+    if (e.cancelable) e.preventDefault();
   }
 
   function endPointer(e, cancelled) {
@@ -472,24 +552,32 @@ export const getPlayerScripts = () => `
     if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
     const wasDragging = isDragging;
     const wasMoved = moved;
+    const dx = Math.abs(e.clientX - startX);
+    const dy = Math.abs(e.clientY - startY);
     try { floatBtn.releasePointerCapture(e.pointerId); } catch (err) {}
     activePointerId = null;
     isDragging = false;
     moved = false;
     floatBtn.classList.remove('dragging');
+
     if (wasDragging) {
       if (!cancelled) saveFloatPosition();
-    } else if (!wasMoved && !cancelled) {
-      const dx = Math.abs(e.clientX - startX);
-      const dy = Math.abs(e.clientY - startY);
-      if (dx <= MOVE_CANCEL && dy <= MOVE_CANCEL) toggleMenu();
+    } else if (!wasMoved && !cancelled && dx <= MOVE_CANCEL && dy <= MOVE_CANCEL) {
+      toggleMenu();
     }
   }
 
   floatBtn.addEventListener('pointerdown', onFloatPointerDown);
-  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointermove', onPointerMove, { passive: false });
   window.addEventListener('pointerup', function(e) { endPointer(e, false); });
   window.addEventListener('pointercancel', function(e) { endPointer(e, true); });
+
+  floatBtn.addEventListener('lostpointercapture', function(e) {
+    if (activePointerId === e.pointerId) {
+      resetPointerState();
+    }
+  });
+
   floatBtn.addEventListener('contextmenu', function(e) { e.preventDefault(); });
   floatBtn.addEventListener('keydown', function(e) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -519,11 +607,15 @@ export const getPlayerScripts = () => `
     }, 600);
   });
 
-  // Event delegation for actions
+  // Event delegation with closed-menu guard
   document.addEventListener('click', function(e) {
     const el = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
     if (!el) return;
     const action = el.getAttribute('data-action');
+    const insideMenu = !!el.closest('#server-menu');
+    const isBackdrop = (el.id === 'menu-backdrop') || !!el.closest('#menu-backdrop');
+
+    if ((insideMenu || isBackdrop) && !menuOpen) return;
 
     if (action === 'server') {
       switchServer(
@@ -532,7 +624,7 @@ export const getPlayerScripts = () => `
         el.getAttribute('data-name') || 'server'
       );
     } else if (action === 'tab') {
-      switchServerTab(el.getAttribute('data-tab'), el);
+      switchServerTab(el.getAttribute('data-tab'), el, false);
     } else if (action === 'view') {
       const view = el.getAttribute('data-view');
       if (view === 'server' || view === 'settings') switchMenuView(view);
@@ -542,6 +634,8 @@ export const getPlayerScripts = () => `
       setDefaultPosition();
       saveFloatPosition();
       showToast('Button position reset', 1800);
+    } else if (action === 'reset-style') {
+      resetStyleSettings();
     }
   });
 
@@ -549,7 +643,6 @@ export const getPlayerScripts = () => `
     if (e.key === 'Escape' && menuOpen) closeMenu();
   });
 
-  // Resize / layout observers
   if (typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(function() {
       updateCompactMode();
@@ -578,14 +671,34 @@ export const getPlayerScripts = () => `
     }, 250);
   });
 
-  // Init
+  function initCurrentState() {
+    const activeBtn = menu.querySelector('.srv-btn.active');
+    const iframeEl = document.getElementById('video-frame');
+    if (iframeEl) currentUrl = iframeEl.getAttribute('src') || '';
+    if (activeBtn) {
+      currentUrl = activeBtn.getAttribute('data-url') || currentUrl;
+      const content = activeBtn.closest('.server-content');
+      if (content && content.id && content.id.indexOf('tab-') === 0) {
+        currentTabId = content.id.slice(4);
+      }
+    }
+    if (!currentTabId) {
+      const activeTab = menu.querySelector('.tabs-container .tab-btn.active');
+      if (activeTab) currentTabId = activeTab.getAttribute('data-tab') || '';
+    }
+  }
+
+  menu.setAttribute('inert', '');
+  initCurrentState();
   updateCompactMode();
   initFloatOnce();
+
   requestAnimationFrame(function() {
     updateCompactMode();
     initFloatOnce();
     updateNavIndicator();
   });
+
   setTimeout(function() {
     updateCompactMode();
     initFloatOnce();
