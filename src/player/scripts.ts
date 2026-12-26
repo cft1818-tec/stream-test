@@ -435,7 +435,6 @@ export const getPlayerScripts = () => `
     newIframe.src = url;
     newIframe.setAttribute('allowfullscreen', '');
     newIframe.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
-    newIframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
 
     function hideSpinnerAfterMin() {
       const remaining = Math.max(0, MIN_LOAD_SPIN - (nowMs() - spinStart));
