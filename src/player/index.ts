@@ -3,7 +3,6 @@ import { getPlayerStyles } from './styles';
 import {
   renderTabs,
   renderServerContents,
-  resolveInitialUrl,
   escapeHtml
 } from './components';
 import { getPlayerScripts } from './scripts';
@@ -22,7 +21,7 @@ export function generatePlayerHTML(
   const tmdbEmbeds = streams.filter(s => s.source === 'embed' && type !== 'ani');
   const aniEmbeds = streams.filter(s => s.source === 'embed' && type === 'ani');
 
-  // Default Tab Logic (Priority Based)
+  // Default Tab Logic (Priority Based) — আগের মতোই
   let defaultTab = '';
   if (type === 'ani') {
     if (reanimeStreams.length > 0) {
@@ -54,12 +53,9 @@ export function generatePlayerHTML(
     return { ...s, displayName: `${s.server}${num}` };
   });
 
-  const initialUrl =
-    resolveInitialUrl(type, defaultTab, numberedTooniboy, reanimeStreams, tmdbEmbeds, aniEmbeds) ||
-    (streams[0] && streams[0].url) ||
-    '';
-
-  const iframeSrcAttr = initialUrl ? ` src="${escapeHtml(initialUrl)}"` : '';
+  // ⚠️ পুরনো আচরণ হুবহু: initial iframe src = streams[0]?.url (raw, escape নয়)
+  const initialUrl = (streams[0] && streams[0].url) ? streams[0].url : '';
+  const iframeSrcAttr = initialUrl ? ' src="' + initialUrl + '"' : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
