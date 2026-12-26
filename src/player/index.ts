@@ -86,8 +86,8 @@ export function generatePlayerHTML(
       <div class="menu-top-nav">
         <div class="menu-nav-btns">
           <span class="nav-indicator" aria-hidden="true"></span>
-          <button type="button" class="nav-btn has-ripple active" data-action="view" data-view="server">Server</button>
-          <button type="button" class="nav-btn has-ripple" data-action="view" data-view="settings">Settings</button>
+          <button type="button" class="nav-btn has-ripple active" data-action="view" data-view="server" aria-pressed="true">Server</button>
+          <button type="button" class="nav-btn has-ripple" data-action="view" data-view="settings" aria-pressed="false">Settings</button>
         </div>
         <button type="button" class="close-btn has-ripple" data-action="close" aria-label="Close menu">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
@@ -115,13 +115,17 @@ export function generatePlayerHTML(
         <div class="setting-item">
           <label class="setting-label" for="opacity-slider">
             <span>Button Opacity</span>
-            <span id="opacity-val" class="setting-value">60%</span>
+            <span id="opacity-val" class="setting-value">50%</span>
           </label>
-          <input type="range" class="setting-slider" id="opacity-slider" min="10" max="100" value="60">
+          <input type="range" class="setting-slider" id="opacity-slider" min="10" max="100" value="50">
         </div>
 
         <p class="setting-hint">Tap and hold the floating button for 0.5s to drag and reposition it.</p>
-        <button type="button" class="reset-btn has-ripple" data-action="reset-position">Reset Button Position</button>
+
+        <div class="settings-actions">
+          <button type="button" class="reset-btn has-ripple" data-action="reset-position">Reset Button Position</button>
+          <button type="button" class="reset-btn has-ripple" data-action="reset-style">Reset Size &amp; Opacity</button>
+        </div>
       </div>
 
     </div>
