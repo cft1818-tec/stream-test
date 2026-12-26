@@ -53,9 +53,9 @@ export function generatePlayerHTML(
     return { ...s, displayName: `${s.server}${num}` };
   });
 
-  // ⚠️ পুরনো আচরণ হুবহু: initial iframe src = streams[0]?.url (raw, escape নয়)
+  // পুরনো আচরণ হুবহু: initial iframe src = streams[0]?.url
   const initialUrl = (streams[0] && streams[0].url) ? streams[0].url : '';
-  const iframeSrcAttr = initialUrl ? ' src="' + initialUrl + '"' : '';
+  const iframeSrcAttr = initialUrl ? ` src="${escapeHtml(initialUrl)}"` : '';
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -67,7 +67,7 @@ export function generatePlayerHTML(
 </head>
 <body>
   <div id="player-wrapper">
-    <iframe id="video-frame"${iframeSrcAttr} allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
+    <iframe id="video-frame"${iframeSrcAttr} allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture" referrerpolicy="no-referrer"></iframe>
 
     <div id="menu-backdrop" data-action="backdrop" aria-hidden="true"></div>
     <div id="glass-spinner" aria-hidden="true"></div>
