@@ -2,7 +2,7 @@ export const getPlayerScripts = () => `
 (function() {
   'use strict';
 
-  // 🎯 1. URL Tweak & Parent Notification (পুরনো contract হুবহু অটুট)
+  // 🎯 1. URL Tweak & Parent Notification — পুরনো contract হুবহু অটুট
   try {
     const currentPath = window.location.pathname;
     if (!currentPath.endsWith('/ok')) {
@@ -407,7 +407,7 @@ export const getPlayerScripts = () => `
   let loadWatchdog = null;
   let slowNotice = null;
 
-  // ⚠️ পুরনো আচরণ: একই iframe-এর src বদলানো (নতুন iframe replace নয়)
+  // একই iframe-এর src বদলানো + referrerpolicy no-referrer
   function switchServer(url, btn, serverName) {
     if (!url) return;
     const iframeEl = document.getElementById('video-frame');
@@ -462,7 +462,7 @@ export const getPlayerScripts = () => `
       showToast('Failed to load ' + name, 3000);
     };
 
-    // পুরনো কোডের মতো সরাসরি src assignment (iframe আগে থেকেই DOM-এ আছে)
+    iframeEl.setAttribute('referrerpolicy', 'no-referrer');
     iframeEl.src = url;
 
     slowNotice = setTimeout(function() {
@@ -694,7 +694,6 @@ export const getPlayerScripts = () => `
     const iframeEl = document.getElementById('video-frame');
     if (iframeEl) currentUrl = iframeEl.getAttribute('src') || '';
 
-    // Match active button to actual iframe src (important when iframe src is streams[0] but defaultTab differs)
     if (currentUrl) {
       const matched = findBtnByUrl(currentUrl);
       if (matched) {
