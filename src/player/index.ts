@@ -71,7 +71,7 @@ export function generatePlayerHTML(
 </head>
 <body>
   <div id="player-wrapper">
-    <iframe id="video-frame"${iframeSrcAttr} allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    <iframe id="video-frame"${iframeSrcAttr} allowfullscreen allow="autoplay; fullscreen; encrypted-media; picture-in-picture"></iframe>
 
     <div id="menu-backdrop" data-action="backdrop" aria-hidden="true"></div>
     <div id="glass-spinner" aria-hidden="true"></div>
