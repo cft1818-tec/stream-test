@@ -2,7 +2,7 @@ export const getPlayerScripts = () => `
 (function() {
   'use strict';
 
-  // 🎯 1. URL Tweak & Parent Notification (contract unchanged)
+  // 🎯 1. URL Tweak & Parent Notification (পুরনো contract হুবহু অটুট)
   try {
     const currentPath = window.location.pathname;
     if (!currentPath.endsWith('/ok')) {
@@ -317,25 +317,29 @@ export const getPlayerScripts = () => `
     requestAnimationFrame(initTabAnimations);
   }
 
+  function findBtnByUrl(url) {
+    if (!url) return null;
+    const allBtns = menu.querySelectorAll('.srv-btn');
+    for (let i = 0; i < allBtns.length; i++) {
+      if (allBtns[i].getAttribute('data-url') === url) return allBtns[i];
+    }
+    return null;
+  }
+
   function syncMenuToCurrentServer() {
-    let activeBtn = menu.querySelector('.srv-btn.active');
-    if (!activeBtn && currentUrl) {
-      const allBtns = menu.querySelectorAll('.srv-btn');
-      for (let i = 0; i < allBtns.length; i++) {
-        if (allBtns[i].getAttribute('data-url') === currentUrl) {
-          activeBtn = allBtns[i];
-          break;
-        }
+    let activeBtn = findBtnByUrl(currentUrl);
+    if (!activeBtn) activeBtn = menu.querySelector('.srv-btn.active');
+    if (activeBtn) {
+      menu.querySelectorAll('.srv-btn').forEach(function(b) {
+        b.classList.remove('active');
+      });
+      activeBtn.classList.add('active');
+      const content = activeBtn.closest('.server-content');
+      if (content && content.id && content.id.indexOf('tab-') === 0) {
+        currentTabId = content.id.slice(4);
       }
     }
     let tabId = currentTabId;
-    if (activeBtn) {
-      const content = activeBtn.closest('.server-content');
-      if (content && content.id && content.id.indexOf('tab-') === 0) {
-        tabId = content.id.slice(4);
-        currentTabId = tabId;
-      }
-    }
     if (tabId) {
       const tabBtn = menu.querySelector('.tabs-container .tab-btn[data-tab="' + tabId + '"]');
       if (tabBtn) switchServerTab(tabId, tabBtn, true);
@@ -403,8 +407,12 @@ export const getPlayerScripts = () => `
   let loadWatchdog = null;
   let slowNotice = null;
 
+  // ⚠️ পুরনো আচরণ: একই iframe-এর src বদলানো (নতুন iframe replace নয়)
   function switchServer(url, btn, serverName) {
     if (!url) return;
+    const iframeEl = document.getElementById('video-frame');
+    if (!iframeEl) return;
+
     navToken++;
     const token = navToken;
 
@@ -430,12 +438,6 @@ export const getPlayerScripts = () => `
     const spinStart = nowMs();
     const name = serverName || 'server';
 
-    const newIframe = document.createElement('iframe');
-    newIframe.id = 'video-frame';
-    newIframe.src = url;
-    newIframe.setAttribute('allowfullscreen', '');
-    newIframe.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
-
     function hideSpinnerAfterMin() {
       const remaining = Math.max(0, MIN_LOAD_SPIN - (nowMs() - spinStart));
       setTimeout(function() {
@@ -444,28 +446,24 @@ export const getPlayerScripts = () => `
       }, remaining);
     }
 
-    newIframe.addEventListener('load', function() {
+    iframeEl.onload = function() {
       if (token !== navToken) return;
       if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
       if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
       hideSpinnerAfterMin();
       showToast('Playing on ' + name, 1600);
-    }, { once: true });
+    };
 
-    newIframe.addEventListener('error', function() {
+    iframeEl.onerror = function() {
       if (token !== navToken) return;
       if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
       if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
       if (spinner) spinner.classList.remove('show');
       showToast('Failed to load ' + name, 3000);
-    }, { once: true });
+    };
 
-    const oldIframe = document.getElementById('video-frame');
-    if (oldIframe && oldIframe.parentNode) {
-      oldIframe.parentNode.replaceChild(newIframe, oldIframe);
-    } else {
-      wrapper.insertBefore(newIframe, wrapper.firstChild);
-    }
+    // পুরনো কোডের মতো সরাসরি src assignment (iframe আগে থেকেই DOM-এ আছে)
+    iframeEl.src = url;
 
     slowNotice = setTimeout(function() {
       if (token !== navToken) return;
@@ -479,7 +477,7 @@ export const getPlayerScripts = () => `
     }, LOAD_WATCHDOG_MS);
   }
 
-  // ── Swallow the single synthetic click that follows an open-tap ──
+  // Swallow the single synthetic click that follows an open-tap
   let swallowClickUntil = 0;
 
   function suppressNextClick() {
@@ -495,7 +493,7 @@ export const getPlayerScripts = () => `
     }
   }, true);
 
-  // ── Pointer / Drag ──
+  // Pointer / Drag
   let pressTimer = null;
   let activePointerId = null;
   let isDragging = false;
@@ -516,7 +514,6 @@ export const getPlayerScripts = () => `
   function onFloatPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-    // Recover cleanly if a previous gesture didn't finish.
     if (activePointerId !== null) {
       if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
       try { floatBtn.releasePointerCapture(activePointerId); } catch (err) {}
@@ -603,7 +600,6 @@ export const getPlayerScripts = () => `
 
   floatBtn.addEventListener('contextmenu', function(e) { e.preventDefault(); });
 
-  // Keyboard accessibility (detail === 0 → keyboard-generated click)
   floatBtn.addEventListener('click', function(e) {
     if (e.detail === 0) toggleMenu();
   });
@@ -695,14 +691,19 @@ export const getPlayerScripts = () => `
   });
 
   function initCurrentState() {
-    const activeBtn = menu.querySelector('.srv-btn.active');
     const iframeEl = document.getElementById('video-frame');
     if (iframeEl) currentUrl = iframeEl.getAttribute('src') || '';
-    if (activeBtn) {
-      currentUrl = activeBtn.getAttribute('data-url') || currentUrl;
-      const content = activeBtn.closest('.server-content');
-      if (content && content.id && content.id.indexOf('tab-') === 0) {
-        currentTabId = content.id.slice(4);
+
+    // Match active button to actual iframe src (important when iframe src is streams[0] but defaultTab differs)
+    if (currentUrl) {
+      const matched = findBtnByUrl(currentUrl);
+      if (matched) {
+        menu.querySelectorAll('.srv-btn').forEach(function(b) { b.classList.remove('active'); });
+        matched.classList.add('active');
+        const content = matched.closest('.server-content');
+        if (content && content.id && content.id.indexOf('tab-') === 0) {
+          currentTabId = content.id.slice(4);
+        }
       }
     }
     if (!currentTabId) {
