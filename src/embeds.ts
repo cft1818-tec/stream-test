@@ -6,6 +6,12 @@ import { StreamLink } from './types';
  */
 const BTV_QUERY = 'color=ff0000&servers=95,96,81,80,87,94,84,88,86,85,91,93,82,92';
 
+/**
+ * Vidstream server count per track (sub / dub).
+ * Change this one number to add/remove servers on BOTH tracks simultaneously.
+ */
+const VIDSTREAM_SERVERS = 4;
+
 export function getTmdbEmbeds(
   tmdbId: string,
   type: 'tv' | 'movie',
@@ -43,7 +49,7 @@ export function getTmdbEmbeds(
       source: 'embed',
     },
 
-    // 3. BTV+ (BingeAPI) — new
+    // 3. BTV+ (BingeAPI)
     {
       server: 'BTV+',
       url: `https://bingeapi.st/embed/${path}?${BTV_QUERY}`,
@@ -64,7 +70,7 @@ export function getTmdbEmbeds(
       source: 'embed',
     },
 
-    // 6. RMplay (rozgarlelo.modiplay) — new
+    // 6. RMplay (rozgarlelo.modiplay)
     {
       server: 'RMplay',
       url: rmplayUrl,
@@ -98,32 +104,29 @@ export function getAnimeEmbeds(
 ): StreamLink[] {
   const embeds: StreamLink[] = [];
 
-  // VS EMBED (Vidstream) আগে রাখা হলো
-  for (let i = 1; i <= 4; i++) {
-    embeds.push({
-      server: `Vidstream - ${i}`,
-      url: `https://anixo.buzz/embed/ani/${anilistId}/${episode}?track=sub&server=${i}`,
-      source: 'embed',
-      type: 'sub',
-    });
-  }
-  for (let i = 1; i <= 4; i++) {
-    embeds.push({
-      server: `Vidstream - ${i}`,
-      url: `https://anixo.buzz/embed/ani/${anilistId}/${episode}?track=dub&server=${i}`,
-      source: 'embed',
-      type: 'dub',
-    });
-  }
+  // ── VS EMBED (Vidstream) — 4 servers × sub/dub ──
+  const addVidstream = (track: 'sub' | 'dub') => {
+    for (let i = 1; i <= VIDSTREAM_SERVERS; i++) {
+      embeds.push({
+        server: `Vidstream - ${i}`,
+        url: `https://anixo.buzz/embed/ani/${anilistId}/${episode}?track=${track}&server=${i}`,
+        source: 'embed',
+        type: track,
+      });
+    }
+  };
 
-  // H-PLAY (Vidwave Hindi)
+  addVidstream('sub');
+  addVidstream('dub');
+
+  // ── H-PLAY (Vidwave Hindi) ──
   embeds.push({
     server: 'H-PLAY',
     url: `https://embed.vidwave.sbs/anime/hindi/${anilistId}/${episode}`,
     source: 'embed',
   });
 
-  // KAI HD
+  // ── KAI HD ──
   if (malId) {
     embeds.push({
       server: 'KAI HD',
