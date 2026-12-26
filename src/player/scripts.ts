@@ -407,7 +407,7 @@ export const getPlayerScripts = () => `
   let loadWatchdog = null;
   let slowNotice = null;
 
-  // একই iframe-এর src বদলানো + referrerpolicy no-referrer
+  // পুরনো আচরণ: একই iframe-এর src বদলানো (কোনো referrerpolicy সেট করা হয় না)
   function switchServer(url, btn, serverName) {
     if (!url) return;
     const iframeEl = document.getElementById('video-frame');
@@ -462,7 +462,6 @@ export const getPlayerScripts = () => `
       showToast('Failed to load ' + name, 3000);
     };
 
-    iframeEl.setAttribute('referrerpolicy', 'no-referrer');
     iframeEl.src = url;
 
     slowNotice = setTimeout(function() {
