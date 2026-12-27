@@ -1023,10 +1023,10 @@ export const getPlayerStyles = () => `
     background: #fff;
   }
   #toast-notification.toast-success { border-color: rgba(52, 211, 153, 0.32); }
-  #toast-notification.toast-success::before { background: var(--accent); box-shadow: 0 0 8px rgba(52,211,153,0.7); }
+  #toast-notification.toast-success::before { background: var(--accent); box-shadow: 0 0 8px rgba(52, 211, 153, 0.7); }
   #toast-notification.toast-error { border-color: rgba(248, 113, 113, 0.35); }
-  #toast-notification.toast-error::before { background: var(--danger); box-shadow: 0 0 8px rgba(248,113,113,0.7); }
-  #toast-notification.toast-loading::before { background: rgba(255,255,255,0.75); }
+  #toast-notification.toast-error::before { background: var(--danger); box-shadow: 0 0 8px rgba(248, 113, 113, 0.7); }
+  #toast-notification.toast-loading::before { background: rgba(255, 255, 255, 0.75); }
 
   /* Compact mode (small wrapper height) */
   #player-wrapper.is-compact #server-menu {
@@ -1126,6 +1126,17 @@ export const getPlayerStyles = () => `
   #player-wrapper.is-ultra-compact .ec-title { font-size: 11.5px; }
   #player-wrapper.is-ultra-compact .ec-msg { font-size: 10.5px; }
   #player-wrapper.is-ultra-compact .ec-btn { min-height: 28px; font-size: 10.5px; padding: 0 7px; border-radius: 7px; }
+
+  /* When menu is open, toast relocates to bottom so it doesn't cover the menu header.
+     Placed AFTER compact/ultra-compact so it wins specificity (all 3-1-0) for `top`. */
+  #player-wrapper.menu-open #toast-notification {
+    top: auto;
+    bottom: 10px;
+    transform: translateX(-50%) translateY(8px);
+  }
+  #player-wrapper.menu-open #toast-notification.show {
+    transform: translateX(-50%) translateY(0);
+  }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
