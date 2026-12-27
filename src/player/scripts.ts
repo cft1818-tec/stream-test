@@ -44,9 +44,11 @@ export const getPlayerScripts = () => `
   const HOLD_MS = 500;
   const MOVE_CANCEL = 10;
   const MIN_LOAD_SPIN = 260;
-  const LOAD_WATCHDOG_MS = 10000;
+  const SOFT_LOAD_MS = 3500;
+  const LOAD_WATCHDOG_MS = 12000;
   const SWALLOW_MS = 160;
   const AUTO_DIM_MS = 5000;
+  const SLOW_NOTICE_MS = 1500;
 
   const SIZE_KEY = 'sb_size_v2';
   const OPACITY_KEY = 'sb_opacity_v2';
@@ -91,6 +93,13 @@ export const getPlayerScripts = () => `
   }
 
   const routeType = getRouteType();
+
+  // ── State (declared early to avoid TDZ in callbacks) ──
+  let menuOpen = false;
+  let zixoPickerOpen = false;
+  let floatInitialized = false;
+  let activePointerId = null;
+  let isDragging = false;
 
   // ── Settings state ──
   let rememberEnabled = storage.getItem(REMEMBER_KEY) !== '0';
@@ -217,8 +226,6 @@ export const getPlayerScripts = () => `
   }
 
   // ── Float button ──
-  let floatInitialized = false;
-
   function getFloatDims() {
     const fallback = getBtnPx();
     const w = floatBtn.offsetWidth || fallback;
@@ -350,15 +357,20 @@ export const getPlayerScripts = () => `
   }
 
   // ── Navigation / Menu state ──
-  let menuOpen = false;
-  let zixoPickerOpen = false;
   let currentUrl = '';
   let currentTabId = '';
   let currentName = '';
   let navToken = 0;
   let loadWatchdog = null;
   let slowNotice = null;
+  let softTimer = null;
   let lastAttempt = null;
+
+  function clearLoadTimers() {
+    if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
+    if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
+    if (softTimer) { clearTimeout(softTimer); softTimer = null; }
+  }
 
   function updateNavIndicator() {
     const indicator = menu.querySelector('.nav-indicator');
@@ -532,7 +544,7 @@ export const getPlayerScripts = () => `
     }
 
     requestAnimationFrame(function() {
-      let active = menu.querySelector('.server-content.active .srv-btn.active');
+      const active = menu.querySelector('.server-content.active .srv-btn.active');
       if (!active) return;
       const sc = active.closest('.server-content');
       if (!sc) return;
@@ -678,9 +690,7 @@ export const getPlayerScripts = () => `
     navToken++;
     const token = navToken;
 
-    if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
-    if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
-
+    clearLoadTimers();
     hideErrorCard();
 
     currentUrl = url;
@@ -704,18 +714,20 @@ export const getPlayerScripts = () => `
 
     const spinStart = nowMs();
 
+    function finishVisualLoading() {
+      if (token !== navToken) return;
+      if (spinner) spinner.classList.remove('show');
+      setLoadingState(false);
+    }
+
     function hideSpinnerAfterMin() {
       const remaining = Math.max(0, MIN_LOAD_SPIN - (nowMs() - spinStart));
-      setTimeout(function() {
-        if (token !== navToken) return;
-        if (spinner) spinner.classList.remove('show');
-      }, remaining);
+      setTimeout(finishVisualLoading, remaining);
     }
 
     iframeEl.onload = function() {
       if (token !== navToken) return;
-      if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
-      if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
+      clearLoadTimers();
       hideErrorCard();
       hideSpinnerAfterMin();
       setLoadingState(false);
@@ -726,8 +738,7 @@ export const getPlayerScripts = () => `
 
     iframeEl.onerror = function() {
       if (token !== navToken) return;
-      if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
-      if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
+      clearLoadTimers();
       if (spinner) spinner.classList.remove('show');
       setLoadingState(false);
       showToast('Failed to load ' + currentName, 3000, 'error');
@@ -749,11 +760,18 @@ export const getPlayerScripts = () => `
 
     slowNotice = setTimeout(function() {
       if (token !== navToken) return;
-      showToast('Loading ' + currentName + '...', 2600, 'loading');
-    }, 550);
+      showToast('Loading ' + currentName + '...', 2400, 'loading');
+    }, SLOW_NOTICE_MS);
+
+    softTimer = setTimeout(function() {
+      if (token !== navToken) return;
+      if (spinner) spinner.classList.remove('show');
+      setLoadingState(false);
+    }, SOFT_LOAD_MS);
 
     loadWatchdog = setTimeout(function() {
       if (token !== navToken) return;
+      clearLoadTimers();
       if (spinner) spinner.classList.remove('show');
       setLoadingState(false);
       showToast('Still loading ' + currentName + '...', 3000, 'error');
@@ -834,8 +852,6 @@ export const getPlayerScripts = () => `
 
   // ── Pointer / Drag ──
   let pressTimer = null;
-  let activePointerId = null;
-  let isDragging = false;
   let moved = false;
   let startX = 0;
   let startY = 0;
@@ -978,6 +994,13 @@ export const getPlayerScripts = () => `
 
   // ── Global click delegation ──
   document.addEventListener('click', function(e) {
+    // Error card backdrop dismiss
+    if (errorCard && errorCard.classList.contains('show') && e.target === errorCard) {
+      hideErrorCard();
+      scheduleAutoDim();
+      return;
+    }
+
     // 1) Zixo picker layer has highest priority while open
     if (zixoPickerOpen) {
       const closeZp = e.target.closest ? e.target.closest('[data-action="close-zixo-picker"]') : null;
@@ -1065,13 +1088,14 @@ export const getPlayerScripts = () => `
 
   document.addEventListener('keydown', function(e) {
     if (e.key !== 'Escape') return;
-    if (zixoPickerOpen) {
-      closeZixoPicker();
+    if (errorCard && errorCard.classList.contains('show')) {
+      hideErrorCard();
+      scheduleAutoDim();
       e.preventDefault();
       return;
     }
-    if (errorCard && errorCard.classList.contains('show')) {
-      hideErrorCard();
+    if (zixoPickerOpen) {
+      closeZixoPicker();
       e.preventDefault();
       return;
     }
@@ -1183,7 +1207,7 @@ export const getPlayerScripts = () => `
     }
     iframeEl.addEventListener('load', finish, { once: true });
     iframeEl.addEventListener('error', finish, { once: true });
-    setTimeout(finish, 8000);
+    setTimeout(finish, SOFT_LOAD_MS);
   })();
 })();
 `;
