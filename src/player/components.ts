@@ -70,6 +70,55 @@ export function renderServerBtn(s: StreamLink, isActive: boolean): string {
     </button>`;
 }
 
+function renderZixoBtn(isActive: boolean, activeLangLabel?: string): string {
+  const label = isActive && activeLangLabel ? `Zixo · ${activeLangLabel}` : 'Zixo';
+  return `
+    <button type="button" class="srv-btn has-ripple has-sub ${isActive ? 'active' : ''}" data-action="zixo-picker" data-server="Zixo">
+      <span class="srv-name">${escapeHtml(label)}</span>
+      <span class="srv-right">
+        <svg class="srv-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        <span class="green-dot" aria-hidden="true"></span>
+      </span>
+    </button>`;
+}
+
+export function renderZixoPicker(type: string, tmdbEmbeds: any[]): string {
+  if (type === 'ani') return '';
+  const zixoStreams = (tmdbEmbeds || []).filter((s: any) => s.server === 'Zixo');
+  if (!zixoStreams.length) return '';
+
+  const buttons = zixoStreams.map((s: any) => {
+    const lbl = s.langLabel || s.server;
+    return `
+      <button type="button" class="zp-lang-btn has-ripple"
+        data-action="zixo-lang"
+        data-url="${escapeHtml(s.url)}"
+        data-lang-code="${escapeHtml(s.langCode || '')}"
+        data-lang-label="${escapeHtml(lbl)}"
+        data-name="${escapeHtml('Zixo · ' + lbl)}">
+        <span class="zp-lang-label">${escapeHtml(lbl)}</span>
+      </button>`;
+  }).join('');
+
+  return `
+    <div id="zixo-picker-overlay" aria-hidden="true">
+      <div id="zixo-picker" role="dialog" aria-modal="true" aria-label="Select Zixo language">
+        <div class="zp-header">
+          <div class="zp-titles">
+            <div class="zp-title">Select Language</div>
+            <div class="zp-subtitle">Zixo · choose audio</div>
+          </div>
+          <button type="button" class="close-btn has-ripple" data-action="close-zixo-picker" aria-label="Close language picker">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="zp-grid">
+          ${buttons}
+        </div>
+      </div>
+    </div>`;
+}
+
 export function renderTabs(
   type: string,
   defaultTab: string,
@@ -100,6 +149,45 @@ export function renderTabs(
   }
 }
 
+function makePlainButtons(tabActive: boolean, streams: any[], activeUrl: string): string {
+  if (!streams.length) return '';
+  let targetUrl: string | null = null;
+  if (tabActive) {
+    targetUrl = streams.some(s => s.url === activeUrl) ? activeUrl : streams[0].url;
+  }
+  let activeMarked = false;
+  return streams.map(s => {
+    let isActive = false;
+    if (tabActive && !activeMarked && targetUrl && s.url === targetUrl) {
+      isActive = true;
+      activeMarked = true;
+    }
+    return renderServerBtn(s, isActive);
+  }).join('');
+}
+
+function makeGroups(tabActive: boolean, groups: { label: string; streams: any[] }[], activeUrl: string): string {
+  const all = groups.reduce((acc, g) => acc.concat(g.streams), [] as any[]);
+  if (!all.length) return '';
+  let targetUrl: string | null = null;
+  if (tabActive) {
+    targetUrl = all.some(s => s.url === activeUrl) ? activeUrl : all[0].url;
+  }
+  let activeMarked = false;
+  return groups.map(g => {
+    if (!g.streams.length) return '';
+    const buttons = g.streams.map(s => {
+      let isActive = false;
+      if (tabActive && !activeMarked && targetUrl && s.url === targetUrl) {
+        isActive = true;
+        activeMarked = true;
+      }
+      return renderServerBtn(s, isActive);
+    }).join('');
+    return `<div class="group"><span class="group-label">${escapeHtml(g.label)}</span><div class="btn-grid">${buttons}</div></div>`;
+  }).join('');
+}
+
 export function renderServerContents(
   type: string,
   defaultTab: string,
@@ -109,46 +197,6 @@ export function renderServerContents(
   aniEmbeds: any[]
 ) {
   const activeUrl = resolveInitialUrl(type, defaultTab, tooniboy, reanime, tmdbEmbeds, aniEmbeds);
-
-  const makePlainList = (tabActive: boolean, streams: any[]): string => {
-    if (!streams.length) return '';
-    let targetUrl: string | null = null;
-    if (tabActive) {
-      targetUrl = streams.some(s => s.url === activeUrl) ? activeUrl : streams[0].url;
-    }
-    let activeMarked = false;
-    const buttons = streams.map(s => {
-      let isActive = false;
-      if (tabActive && !activeMarked && targetUrl && s.url === targetUrl) {
-        isActive = true;
-        activeMarked = true;
-      }
-      return renderServerBtn(s, isActive);
-    }).join('');
-    return `<div class="btn-grid">${buttons}</div>`;
-  };
-
-  const makeGroups = (tabActive: boolean, groups: { label: string; streams: any[] }[]): string => {
-    const all = groups.reduce((acc, g) => acc.concat(g.streams), [] as any[]);
-    if (!all.length) return '';
-    let targetUrl: string | null = null;
-    if (tabActive) {
-      targetUrl = all.some(s => s.url === activeUrl) ? activeUrl : all[0].url;
-    }
-    let activeMarked = false;
-    return groups.map(g => {
-      if (!g.streams.length) return '';
-      const buttons = g.streams.map(s => {
-        let isActive = false;
-        if (tabActive && !activeMarked && targetUrl && s.url === targetUrl) {
-          isActive = true;
-          activeMarked = true;
-        }
-        return renderServerBtn(s, isActive);
-      }).join('');
-      return `<div class="group"><span class="group-label">${escapeHtml(g.label)}</span><div class="btn-grid">${buttons}</div></div>`;
-    }).join('');
-  };
 
   if (type === 'ani') {
     const subReanime = reanime.filter(s => s.type === 'sub');
@@ -165,25 +213,25 @@ export function renderServerContents(
       ? (makeGroups(defaultTab === 'main-hd', [
           { label: 'SUB', streams: subReanime },
           { label: 'DUB', streams: dubReanime }
-        ]) || emptyState('No streams in MAIN HD', 'Try VS EMBED, H EMBED or KAI EMBED.'))
+        ], activeUrl) || emptyState('No streams in MAIN HD', 'Try VS EMBED, H EMBED or KAI EMBED.'))
       : emptyState('No streams in MAIN HD', 'Try VS EMBED, H EMBED or KAI EMBED.');
 
     const vsContent = (vsSub.length || vsDub.length)
       ? makeGroups(defaultTab === 'vs-embed', [
           { label: 'SUB', streams: vsSub },
           { label: 'DUB', streams: vsDub }
-        ])
+        ], activeUrl)
       : emptyState('No streams in VS EMBED', 'Try another tab or choose a different server.');
 
     const hContent = hPlay.length
-      ? makePlainList(defaultTab === 'h-embed', hPlay)
+      ? `<div class="btn-grid">${makePlainButtons(defaultTab === 'h-embed', hPlay, activeUrl)}</div>`
       : emptyState('No streams in H EMBED', 'Try VS EMBED or KAI EMBED.');
 
     const kaiContent = (kaiSub.length || kaiDub.length)
       ? makeGroups(defaultTab === 'kai-embed', [
           { label: 'SUB', streams: kaiSub },
           { label: 'DUB', streams: kaiDub }
-        ])
+        ], activeUrl)
       : emptyState('No streams in KAI EMBED', 'Try another tab or choose a different server.');
 
     return `
@@ -204,12 +252,24 @@ export function renderServerContents(
       </div>
     `;
   } else {
+    const zixoStreams = tmdbEmbeds.filter((s: any) => s.server === 'Zixo');
+    const normalEmbeds = tmdbEmbeds.filter((s: any) => s.server !== 'Zixo');
+
+    const activeZixo = defaultTab === 'embeds'
+      ? zixoStreams.find((s: any) => s.url === activeUrl)
+      : null;
+
+    const normalButtons = makePlainButtons(defaultTab === 'embeds', normalEmbeds, activeUrl);
+    const zixoBtn = zixoStreams.length
+      ? renderZixoBtn(!!activeZixo, activeZixo ? (activeZixo.langLabel || activeZixo.server) : '')
+      : '';
+
     const mainContent = tooniboy.length > 0
-      ? (makePlainList(defaultTab === 'main', tooniboy) || emptyState('No streams in MAIN', 'Try the EMBEDS tab or pick another provider.'))
+      ? `<div class="btn-grid">${makePlainButtons(defaultTab === 'main', tooniboy, activeUrl)}</div>`
       : emptyState('No streams in MAIN', 'Try the EMBEDS tab or pick another provider.');
 
-    const embedsContent = tmdbEmbeds.length > 0
-      ? makePlainList(defaultTab === 'embeds', tmdbEmbeds)
+    const embedsContent = (normalButtons || zixoBtn)
+      ? `<div class="btn-grid">${normalButtons}${zixoBtn}</div>`
       : emptyState('No streams in EMBEDS', 'Try another provider or switch to MAIN.');
 
     return `
