@@ -646,19 +646,20 @@ export const getPlayerScripts = () => `
     } catch (err) {}
   }
 
-  function maybeRestoreLastServer() {
-    if (!rememberEnabled) return;
+  // Returns true if restore switch occurred (so initial load tracking can be skipped)
+  function tryRestoreLastServer() {
+    if (!rememberEnabled) return false;
     let saved = null;
     try {
       const raw = storage.getItem(LAST_PREFIX + routeType);
       if (raw) saved = JSON.parse(raw);
     } catch (err) {}
-    if (!saved || !saved.url) return;
-    if (saved.url === currentUrl) return;
+    if (!saved || !saved.url) return false;
+    if (saved.url === currentUrl) return false;
 
     if (saved.isZixo) {
       const zLangBtn = findZixoLangBtnByUrl(saved.url);
-      if (!zLangBtn) return;
+      if (!zLangBtn) return false;
       const zWrap = getZixoWrapBtn();
       const langLabel = saved.langLabel || zLangBtn.getAttribute('data-lang-label') || '';
       const name = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
@@ -669,15 +670,104 @@ export const getPlayerScripts = () => `
         fromRestore: true,
         save: false
       });
+      return true;
     } else {
       const btn = findNormalBtnByUrl(saved.url);
-      if (!btn) return;
+      if (!btn) return false;
       const name = saved.name || btn.getAttribute('data-name') || 'server';
       switchServer(saved.url, btn, name, {
         fromRestore: true,
         save: false
       });
+      return true;
     }
+  }
+
+  // ── Initial (default) server: populate lastAttempt so Retry/Next work ──
+  function setInitialLastAttempt() {
+    if (!currentUrl || !currentName) return;
+
+    const zLang = findZixoLangBtnByUrl(currentUrl);
+    if (zLang) {
+      const langLabel = zLang.getAttribute('data-lang-label') || '';
+      lastAttempt = {
+        url: currentUrl,
+        btn: getZixoWrapBtn(),
+        name: currentName,
+        opts: { isZixo: true, langLabel: langLabel, langCode: zLang.getAttribute('data-lang-code') || '', save: false }
+      };
+    } else {
+      const btn = findNormalBtnByUrl(currentUrl);
+      lastAttempt = {
+        url: currentUrl,
+        btn: btn,
+        name: currentName,
+        opts: { save: false }
+      };
+    }
+  }
+
+  // ── Initial load tracking (default server) ──
+  function setupInitialLoadTracking() {
+    const iframeEl = document.getElementById('video-frame');
+    if (!iframeEl) return;
+    const src = iframeEl.getAttribute('src');
+    if (!src || !currentName) return;
+
+    const token = navToken; // expected 0
+    const nameSnapshot = currentName;
+
+    setLoadingState(true);
+    if (spinner) spinner.classList.add('show');
+
+    const spinStart = nowMs();
+    let done = false;
+
+    function finishSuccess() {
+      if (done || token !== navToken) return;
+      done = true;
+      clearLoadTimers();
+      hideErrorCard();
+      const remaining = Math.max(0, MIN_LOAD_SPIN - (nowMs() - spinStart));
+      setTimeout(function() {
+        if (token !== navToken) return;
+        if (spinner) spinner.classList.remove('show');
+        setLoadingState(false);
+      }, remaining);
+      showToast('Playing on ' + nameSnapshot, 1600, 'success');
+      scheduleAutoDim();
+    }
+
+    function finishError() {
+      if (done || token !== navToken) return;
+      done = true;
+      clearLoadTimers();
+      if (spinner) spinner.classList.remove('show');
+      setLoadingState(false);
+      showToast('Failed to load ' + nameSnapshot, 3000, 'error');
+      showErrorCard('Could not load ' + nameSnapshot);
+      scheduleAutoDim();
+    }
+
+    iframeEl.addEventListener('load', finishSuccess, { once: true });
+    iframeEl.addEventListener('error', finishError, { once: true });
+
+    slowNotice = setTimeout(function() {
+      if (done || token !== navToken) return;
+      showToast('Loading ' + nameSnapshot + '...', 2400, 'loading');
+    }, SLOW_NOTICE_MS);
+
+    softTimer = setTimeout(function() {
+      if (done || token !== navToken) return;
+      if (spinner) spinner.classList.remove('show');
+      setLoadingState(false);
+      // Don't set done — allow "Playing" toast when load completes
+    }, SOFT_LOAD_MS);
+
+    loadWatchdog = setTimeout(function() {
+      if (done || token !== navToken) return;
+      finishError();
+    }, LOAD_WATCHDOG_MS);
   }
 
   // ── Server switching (contract unchanged: same iframe, no referrerpolicy) ──
@@ -1001,7 +1091,6 @@ export const getPlayerScripts = () => `
       return;
     }
 
-    // 1) Zixo picker layer has highest priority while open
     if (zixoPickerOpen) {
       const closeZp = e.target.closest ? e.target.closest('[data-action="close-zixo-picker"]') : null;
       if (closeZp) {
@@ -1018,7 +1107,6 @@ export const getPlayerScripts = () => `
       if (zixoPicker && zixoPicker.contains(e.target)) {
         return;
       }
-      // Clicked outside picker dialog → hit the overlay
       const mRect = menu.getBoundingClientRect();
       const insideMenuArea = (
         e.clientX >= mRect.left && e.clientX <= mRect.right &&
@@ -1174,6 +1262,16 @@ export const getPlayerScripts = () => `
   }
 
   initCurrentState();
+
+  // Try restore FIRST (synchronously) so that if the user has a remembered server,
+  // the default server load gets aborted immediately and the initial load tracking is skipped.
+  const restored = tryRestoreLastServer();
+
+  if (!restored) {
+    setInitialLastAttempt();
+    setupInitialLoadTracking();
+  }
+
   updateCompactMode();
   initFloatOnce();
 
@@ -1189,25 +1287,6 @@ export const getPlayerScripts = () => `
     if (floatInitialized) clampFloat();
     updateNavIndicator();
     scheduleAutoDim();
-    maybeRestoreLastServer();
   }, 120);
-
-  // Initial iframe loading ring (best effort)
-  (function initialLoadRing() {
-    const iframeEl = document.getElementById('video-frame');
-    if (!iframeEl) return;
-    const src = iframeEl.getAttribute('src');
-    if (!src) return;
-    setLoadingState(true);
-    let done = false;
-    function finish() {
-      if (done) return;
-      done = true;
-      setLoadingState(false);
-    }
-    iframeEl.addEventListener('load', finish, { once: true });
-    iframeEl.addEventListener('error', finish, { once: true });
-    setTimeout(finish, SOFT_LOAD_MS);
-  })();
 })();
 `;
