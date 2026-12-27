@@ -12,6 +12,27 @@ const BTV_QUERY = 'color=ff0000&servers=95,96,81,80,87,94,84,88,86,85,91,93,82,9
  */
 const VIDSTREAM_SERVERS = 4;
 
+/**
+ * Zixo (Zxcstream) — fixed list of dub languages.
+ * Order is intentional (matches provider's advertised list) and is used directly
+ * by the language picker UI. Adding/removing an entry here updates both the URL
+ * builder and the picker in one place.
+ */
+const ZIXO_LANGUAGES: Array<{ code: string; label: string }> = [
+  { code: 'en', label: 'English' },
+  { code: 'fr', label: 'French' },
+  { code: 'hi', label: 'Hindi' },
+  { code: 'id', label: 'Indonesian' },
+  { code: 'pt', label: 'Portuguese' },
+  { code: 'ru', label: 'Russian' },
+  { code: 'es', label: 'Spanish' },
+  { code: 'tl', label: 'Tagalog' },
+  { code: 'ta', label: 'Tamil' },
+  { code: 'te', label: 'Telugu' },
+  { code: 'esla', label: 'Spanish (LA)' },
+  { code: 'ptbr', label: 'Portuguese (BR)' },
+];
+
 export function getTmdbEmbeds(
   tmdbId: string,
   type: 'tv' | 'movie',
@@ -93,6 +114,26 @@ export function getTmdbEmbeds(
         : `https://hdplay4u.tv/watch/${imdbId}?embed=1`;
     streams.push({ server: 'HDPlay', url: hdplayUrl, source: 'embed' });
   }
+
+  // 9. Vido (Vidout) — TMDB only, single URL, no imdbId required
+  streams.push({
+    server: 'Vido',
+    url: `https://vidout.pages.dev/embed/${path}`,
+    source: 'embed',
+  });
+
+  // 10. Zixo (Zxcstream) — multi-language. One stream per dubLang value.
+  //     UI (Step 2) groups server==='Zixo' into a single button + language picker,
+  //     using langCode/langLabel from each entry.
+  ZIXO_LANGUAGES.forEach((lang) => {
+    streams.push({
+      server: 'Zixo',
+      url: `https://zxcstream.cc/player/${path}?dubLang=${lang.code}`,
+      source: 'embed',
+      langCode: lang.code,
+      langLabel: lang.label,
+    });
+  });
 
   return streams;
 }
