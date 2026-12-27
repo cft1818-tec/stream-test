@@ -22,10 +22,22 @@ export const getPlayerScripts = () => `
   const spinner = document.getElementById('glass-spinner');
   const toast = document.getElementById('toast-notification');
   const floatBtn = document.getElementById('float-btn');
+  const floatLabel = document.getElementById('float-label');
   const sizeSlider = document.getElementById('size-slider');
   const opacitySlider = document.getElementById('opacity-slider');
   const sizeVal = document.getElementById('size-val');
   const opacityVal = document.getElementById('opacity-val');
+
+  const zixoOverlay = document.getElementById('zixo-picker-overlay');
+  const zixoPicker = document.getElementById('zixo-picker');
+
+  const errorCard = document.getElementById('error-card');
+  const errorCardMsg = document.getElementById('error-card-msg');
+  const errorLangBtn = document.getElementById('error-lang-btn');
+
+  const rememberChk = document.getElementById('toggle-remember');
+  const keepOpenChk = document.getElementById('toggle-keep-open');
+  const autoDimChk = document.getElementById('toggle-autodim');
 
   if (!wrapper || !menu || !floatBtn) return;
 
@@ -34,10 +46,15 @@ export const getPlayerScripts = () => `
   const MIN_LOAD_SPIN = 260;
   const LOAD_WATCHDOG_MS = 10000;
   const SWALLOW_MS = 160;
+  const AUTO_DIM_MS = 5000;
 
   const SIZE_KEY = 'sb_size_v2';
   const OPACITY_KEY = 'sb_opacity_v2';
   const POS_KEY = 'sb_pos_v2';
+  const REMEMBER_KEY = 'sb_remember_server';
+  const KEEP_OPEN_KEY = 'sb_keep_menu';
+  const AUTODIM_KEY = 'sb_autodim';
+  const LAST_PREFIX = 'sb_last_server_';
 
   // Safe storage wrapper
   const storage = (function() {
@@ -64,6 +81,48 @@ export const getPlayerScripts = () => `
     return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
   }
 
+  function getRouteType() {
+    try {
+      const parts = (window.location.pathname || '').split('/');
+      const t = (parts[1] || '').toLowerCase();
+      if (t === 'tv' || t === 'movie' || t === 'ani') return t;
+    } catch (err) {}
+    return 'tv';
+  }
+
+  const routeType = getRouteType();
+
+  // ── Settings state ──
+  let rememberEnabled = storage.getItem(REMEMBER_KEY) !== '0';
+  let keepMenuEnabled = storage.getItem(KEEP_OPEN_KEY) === '1';
+  let autoDimEnabled = storage.getItem(AUTODIM_KEY) !== '0';
+
+  if (rememberChk) rememberChk.checked = rememberEnabled;
+  if (keepOpenChk) keepOpenChk.checked = keepMenuEnabled;
+  if (autoDimChk) autoDimChk.checked = autoDimEnabled;
+
+  if (rememberChk) {
+    rememberChk.addEventListener('change', function() {
+      rememberEnabled = !!this.checked;
+      storage.setItem(REMEMBER_KEY, rememberEnabled ? '1' : '0');
+    });
+  }
+  if (keepOpenChk) {
+    keepOpenChk.addEventListener('change', function() {
+      keepMenuEnabled = !!this.checked;
+      storage.setItem(KEEP_OPEN_KEY, keepMenuEnabled ? '1' : '0');
+    });
+  }
+  if (autoDimChk) {
+    autoDimChk.addEventListener('change', function() {
+      autoDimEnabled = !!this.checked;
+      storage.setItem(AUTODIM_KEY, autoDimEnabled ? '1' : '0');
+      if (!autoDimEnabled) clearAutoDim();
+      else scheduleAutoDim();
+    });
+  }
+
+  // ── Size & Opacity ──
   let currentSize = 50;
   let currentOpacity = 50;
 
@@ -118,7 +177,9 @@ export const getPlayerScripts = () => `
     if (sizeVal) sizeVal.textContent = currentSize + '%';
     if (sizeSlider) setSliderFill(sizeSlider, currentSize);
     storage.setItem(SIZE_KEY, String(currentSize));
-    if (floatInitialized) clampFloat();
+    requestAnimationFrame(function() {
+      if (floatInitialized) clampFloat();
+    });
   }
 
   function updateOpacity(val) {
@@ -134,8 +195,10 @@ export const getPlayerScripts = () => `
     storage.setItem(SIZE_KEY, '50');
     storage.setItem(OPACITY_KEY, '50');
     syncSliderUI();
-    if (floatInitialized) clampFloat();
-    showToast('Size & opacity reset', 1800);
+    requestAnimationFrame(function() {
+      if (floatInitialized) clampFloat();
+    });
+    showToast('Size & opacity reset', 1800, 'success');
   }
 
   if (sizeSlider) {
@@ -153,7 +216,15 @@ export const getPlayerScripts = () => `
     wrapper.classList.toggle('is-compact', compact);
   }
 
+  // ── Float button ──
   let floatInitialized = false;
+
+  function getFloatDims() {
+    const fallback = getBtnPx();
+    const w = floatBtn.offsetWidth || fallback;
+    const h = floatBtn.offsetHeight || fallback;
+    return { w: Math.max(fallback, w), h: Math.max(fallback, h) };
+  }
 
   function positionFloat(x, y) {
     if (!isFinite(x) || !isFinite(y)) return;
@@ -164,26 +235,25 @@ export const getPlayerScripts = () => `
   }
 
   function clampFloat() {
-    const w = wrapper.clientWidth;
-    const h = wrapper.clientHeight;
-    if (!w || !h) return;
-    const size = getBtnPx();
+    const W = wrapper.clientWidth;
+    const H = wrapper.clientHeight;
+    if (!W || !H) return;
+    const dims = getFloatDims();
     let x = floatBtn.offsetLeft;
     let y = floatBtn.offsetTop;
     if (!isFinite(x) || !isFinite(y)) {
       setDefaultPosition();
       return;
     }
-    x = Math.min(Math.max(0, w - size), Math.max(0, x));
-    y = Math.min(Math.max(0, h - size), Math.max(0, y));
+    x = Math.min(Math.max(0, W - dims.w), Math.max(0, x));
+    y = Math.min(Math.max(0, H - dims.h), Math.max(0, y));
     positionFloat(x, y);
   }
 
   function setDefaultPosition() {
-    const w = wrapper.clientWidth || 0;
-    const h = wrapper.clientHeight || 0;
-    const size = getBtnPx();
-    positionFloat(Math.max(0, w - size - 12), 12);
+    const W = wrapper.clientWidth || 0;
+    const dims = getFloatDims();
+    positionFloat(Math.max(0, W - dims.w - 12), 12);
   }
 
   function saveFloatPosition() {
@@ -218,9 +288,77 @@ export const getPlayerScripts = () => `
     floatInitialized = true;
   }
 
+  function updateFloatLabel(name) {
+    if (!floatLabel) return;
+    const clean = (name || '').trim();
+    if (clean) {
+      floatLabel.textContent = clean;
+      floatBtn.classList.add('has-label');
+      floatBtn.setAttribute('aria-label', 'Open server menu (current: ' + clean + ')');
+    } else {
+      floatLabel.textContent = '';
+      floatBtn.classList.remove('has-label');
+      floatBtn.setAttribute('aria-label', 'Open server menu');
+    }
+    requestAnimationFrame(function() {
+      if (floatInitialized) clampFloat();
+    });
+  }
+
+  function setLoadingState(isLoading) {
+    if (isLoading) {
+      floatBtn.classList.add('is-loading');
+      clearAutoDim();
+    } else {
+      floatBtn.classList.remove('is-loading');
+    }
+  }
+
+  // ── Auto-dim ──
+  let autoDimTimer = null;
+
+  function clearAutoDim() {
+    if (autoDimTimer) { clearTimeout(autoDimTimer); autoDimTimer = null; }
+    floatBtn.classList.remove('auto-dimmed');
+  }
+
+  function scheduleAutoDim() {
+    clearAutoDim();
+    if (!autoDimEnabled) return;
+    if (menuOpen || zixoPickerOpen || isDragging || activePointerId !== null) return;
+    autoDimTimer = setTimeout(function() {
+      if (!autoDimEnabled || menuOpen || zixoPickerOpen || isDragging || activePointerId !== null) return;
+      if (errorCard && errorCard.classList.contains('show')) return;
+      floatBtn.classList.add('auto-dimmed');
+    }, AUTO_DIM_MS);
+  }
+
+  // ── Toast ──
+  let toastTimer = null;
+
+  function showToast(msg, duration, type) {
+    if (!toast) return;
+    if (toastTimer) clearTimeout(toastTimer);
+    toast.classList.remove('toast-success', 'toast-error', 'toast-loading');
+    if (type) toast.classList.add('toast-' + type);
+    toast.textContent = msg;
+    toast.classList.add('show');
+    toastTimer = setTimeout(function() {
+      toast.classList.remove('show');
+      toastTimer = null;
+    }, duration || 2200);
+  }
+
+  // ── Navigation / Menu state ──
   let menuOpen = false;
+  let zixoPickerOpen = false;
   let currentUrl = '';
   let currentTabId = '';
+  let currentName = '';
+  let navToken = 0;
+  let loadWatchdog = null;
+  let slowNotice = null;
+  let lastAttempt = null;
 
   function updateNavIndicator() {
     const indicator = menu.querySelector('.nav-indicator');
@@ -317,35 +455,84 @@ export const getPlayerScripts = () => `
     requestAnimationFrame(initTabAnimations);
   }
 
-  function findBtnByUrl(url) {
+  function findNormalBtnByUrl(url) {
     if (!url) return null;
-    const allBtns = menu.querySelectorAll('.srv-btn');
+    const allBtns = menu.querySelectorAll('.srv-btn[data-action="server"]');
     for (let i = 0; i < allBtns.length; i++) {
       if (allBtns[i].getAttribute('data-url') === url) return allBtns[i];
     }
     return null;
   }
 
-  function syncMenuToCurrentServer() {
-    let activeBtn = findBtnByUrl(currentUrl);
-    if (!activeBtn) activeBtn = menu.querySelector('.srv-btn.active');
-    if (activeBtn) {
-      menu.querySelectorAll('.srv-btn').forEach(function(b) {
-        b.classList.remove('active');
-      });
-      activeBtn.classList.add('active');
-      const content = activeBtn.closest('.server-content');
+  function findZixoLangBtnByUrl(url) {
+    if (!url) return null;
+    const allBtns = menu.querySelectorAll('[data-action="zixo-lang"]');
+    for (let i = 0; i < allBtns.length; i++) {
+      if (allBtns[i].getAttribute('data-url') === url) return allBtns[i];
+    }
+    return null;
+  }
+
+  function getZixoWrapBtn() {
+    return menu.querySelector('.srv-btn[data-action="zixo-picker"]');
+  }
+
+  function resetZixoWrapText() {
+    const zWrap = getZixoWrapBtn();
+    if (!zWrap) return;
+    const nameEl = zWrap.querySelector('.srv-name');
+    if (nameEl) nameEl.textContent = 'Zixo';
+  }
+
+  function applyActiveServerUI(btn, isZixo, langLabel) {
+    menu.querySelectorAll('.srv-btn').forEach(function(b) {
+      b.classList.remove('active');
+    });
+    resetZixoWrapText();
+
+    if (isZixo) {
+      const zWrap = getZixoWrapBtn();
+      if (zWrap) {
+        zWrap.classList.add('active');
+        const nameEl = zWrap.querySelector('.srv-name');
+        if (nameEl) {
+          nameEl.textContent = langLabel ? ('Zixo · ' + langLabel) : 'Zixo';
+        }
+      }
+      currentTabId = 'embeds';
+    } else if (btn) {
+      btn.classList.add('active');
+      const content = btn.closest('.server-content');
       if (content && content.id && content.id.indexOf('tab-') === 0) {
         currentTabId = content.id.slice(4);
       }
     }
-    let tabId = currentTabId;
-    if (tabId) {
-      const tabBtn = menu.querySelector('.tabs-container .tab-btn[data-tab="' + tabId + '"]');
-      if (tabBtn) switchServerTab(tabId, tabBtn, true);
+  }
+
+  function syncMenuToCurrentServer() {
+    const zLang = findZixoLangBtnByUrl(currentUrl);
+    if (zLang) {
+      const langLabel = zLang.getAttribute('data-lang-label') || '';
+      const zWrap = getZixoWrapBtn();
+      applyActiveServerUI(zWrap, true, langLabel);
+      currentName = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
+      updateFloatLabel(currentName);
+    } else {
+      const normal = findNormalBtnByUrl(currentUrl) || menu.querySelector('.srv-btn.active[data-action="server"]');
+      if (normal) {
+        applyActiveServerUI(normal, false, '');
+        currentName = normal.getAttribute('data-name') || '';
+        updateFloatLabel(currentName);
+      }
     }
+
+    if (currentTabId) {
+      const tabBtn = menu.querySelector('.tabs-container .tab-btn[data-tab="' + currentTabId + '"]');
+      if (tabBtn) switchServerTab(currentTabId, tabBtn, true);
+    }
+
     requestAnimationFrame(function() {
-      const active = menu.querySelector('.server-content.active .srv-btn.active');
+      let active = menu.querySelector('.server-content.active .srv-btn.active');
       if (!active) return;
       const sc = active.closest('.server-content');
       if (!sc) return;
@@ -357,7 +544,9 @@ export const getPlayerScripts = () => `
   }
 
   function openMenu() {
+    if (zixoPickerOpen) return;
     menuOpen = true;
+    clearAutoDim();
     wrapper.classList.add('menu-open');
     menu.classList.add('open');
     menu.removeAttribute('inert');
@@ -378,11 +567,13 @@ export const getPlayerScripts = () => `
   }
 
   function closeMenu() {
+    if (zixoPickerOpen) closeZixoPicker();
     menuOpen = false;
     wrapper.classList.remove('menu-open');
     menu.classList.remove('open');
     menu.setAttribute('aria-hidden', 'true');
     menu.setAttribute('inert', '');
+    scheduleAutoDim();
   }
 
   function toggleMenu() {
@@ -390,26 +581,97 @@ export const getPlayerScripts = () => `
     else openMenu();
   }
 
-  let toastTimer = null;
-
-  function showToast(msg, duration) {
-    if (!toast) return;
-    if (toastTimer) clearTimeout(toastTimer);
-    toast.textContent = msg;
-    toast.classList.add('show');
-    toastTimer = setTimeout(function() {
-      toast.classList.remove('show');
-      toastTimer = null;
-    }, duration || 2200);
+  // ── Zixo picker ──
+  function openZixoPicker() {
+    if (!zixoOverlay) return;
+    if (!menuOpen) return;
+    if (zixoPickerOpen) return;
+    zixoPickerOpen = true;
+    clearAutoDim();
+    zixoOverlay.classList.add('open');
+    zixoOverlay.setAttribute('aria-hidden', 'false');
+    menu.setAttribute('inert', '');
   }
 
-  let navToken = 0;
-  let loadWatchdog = null;
-  let slowNotice = null;
+  function closeZixoPicker() {
+    if (!zixoOverlay) return;
+    if (!zixoPickerOpen) return;
+    zixoPickerOpen = false;
+    zixoOverlay.classList.remove('open');
+    zixoOverlay.setAttribute('aria-hidden', 'true');
+    if (menuOpen) {
+      menu.removeAttribute('inert');
+    }
+  }
 
-  // পুরনো আচরণ: একই iframe-এর src বদলানো (কোনো referrerpolicy সেট করা হয় না)
-  function switchServer(url, btn, serverName) {
+  // ── Error card ──
+  function hideErrorCard() {
+    if (!errorCard) return;
+    errorCard.classList.remove('show');
+  }
+
+  function showErrorCard(message) {
+    if (!errorCard) return;
+    if (errorCardMsg) errorCardMsg.textContent = message || 'Could not load this server';
+    if (errorLangBtn) {
+      const isZixoAttempt = !!(lastAttempt && lastAttempt.opts && lastAttempt.opts.isZixo);
+      if (isZixoAttempt) {
+        errorLangBtn.hidden = false;
+        errorLangBtn.removeAttribute('hidden');
+      } else {
+        errorLangBtn.hidden = true;
+        errorLangBtn.setAttribute('hidden', '');
+      }
+    }
+    errorCard.classList.add('show');
+  }
+
+  // ── Remember last server ──
+  function saveLastServer(entry) {
+    if (!rememberEnabled || !entry || !entry.url) return;
+    try {
+      storage.setItem(LAST_PREFIX + routeType, JSON.stringify(entry));
+    } catch (err) {}
+  }
+
+  function maybeRestoreLastServer() {
+    if (!rememberEnabled) return;
+    let saved = null;
+    try {
+      const raw = storage.getItem(LAST_PREFIX + routeType);
+      if (raw) saved = JSON.parse(raw);
+    } catch (err) {}
+    if (!saved || !saved.url) return;
+    if (saved.url === currentUrl) return;
+
+    if (saved.isZixo) {
+      const zLangBtn = findZixoLangBtnByUrl(saved.url);
+      if (!zLangBtn) return;
+      const zWrap = getZixoWrapBtn();
+      const langLabel = saved.langLabel || zLangBtn.getAttribute('data-lang-label') || '';
+      const name = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
+      switchServer(saved.url, zWrap, name, {
+        isZixo: true,
+        langLabel: langLabel,
+        langCode: saved.langCode || zLangBtn.getAttribute('data-lang-code') || '',
+        fromRestore: true,
+        save: false
+      });
+    } else {
+      const btn = findNormalBtnByUrl(saved.url);
+      if (!btn) return;
+      const name = saved.name || btn.getAttribute('data-name') || 'server';
+      switchServer(saved.url, btn, name, {
+        fromRestore: true,
+        save: false
+      });
+    }
+  }
+
+  // ── Server switching (contract unchanged: same iframe, no referrerpolicy) ──
+  function switchServer(url, btn, serverName, opts) {
     if (!url) return;
+    opts = opts || {};
     const iframeEl = document.getElementById('video-frame');
     if (!iframeEl) return;
 
@@ -419,24 +681,28 @@ export const getPlayerScripts = () => `
     if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
     if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
 
+    hideErrorCard();
+
     currentUrl = url;
-    if (btn) {
-      const content = btn.closest('.server-content');
-      if (content && content.id && content.id.indexOf('tab-') === 0) {
-        currentTabId = content.id.slice(4);
-      }
+    currentName = serverName || 'server';
+    lastAttempt = { url: url, btn: btn, name: currentName, opts: opts };
+
+    applyActiveServerUI(btn, !!opts.isZixo, opts.langLabel || '');
+    updateFloatLabel(currentName);
+
+    if (!keepMenuEnabled) {
+      closeMenu();
+    } else {
+      if (zixoPickerOpen) closeZixoPicker();
+      requestAnimationFrame(function() {
+        if (menuOpen) syncMenuToCurrentServer();
+      });
     }
 
-    menu.querySelectorAll('.srv-btn').forEach(function(b) {
-      b.classList.remove('active');
-    });
-    if (btn) btn.classList.add('active');
-
-    closeMenu();
     if (spinner) spinner.classList.add('show');
+    setLoadingState(true);
 
     const spinStart = nowMs();
-    const name = serverName || 'server';
 
     function hideSpinnerAfterMin() {
       const remaining = Math.max(0, MIN_LOAD_SPIN - (nowMs() - spinStart));
@@ -450,8 +716,12 @@ export const getPlayerScripts = () => `
       if (token !== navToken) return;
       if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
       if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
+      hideErrorCard();
       hideSpinnerAfterMin();
-      showToast('Playing on ' + name, 1600);
+      setLoadingState(false);
+      const msg = opts.fromRestore ? ('Restored to ' + currentName) : ('Playing on ' + currentName);
+      showToast(msg, 1600, 'success');
+      scheduleAutoDim();
     };
 
     iframeEl.onerror = function() {
@@ -459,24 +729,94 @@ export const getPlayerScripts = () => `
       if (loadWatchdog) { clearTimeout(loadWatchdog); loadWatchdog = null; }
       if (slowNotice) { clearTimeout(slowNotice); slowNotice = null; }
       if (spinner) spinner.classList.remove('show');
-      showToast('Failed to load ' + name, 3000);
+      setLoadingState(false);
+      showToast('Failed to load ' + currentName, 3000, 'error');
+      showErrorCard('Could not load ' + currentName);
+      scheduleAutoDim();
     };
 
     iframeEl.src = url;
 
+    if (opts.save !== false) {
+      saveLastServer({
+        url: url,
+        name: currentName,
+        isZixo: !!opts.isZixo,
+        langCode: opts.langCode || '',
+        langLabel: opts.langLabel || ''
+      });
+    }
+
     slowNotice = setTimeout(function() {
       if (token !== navToken) return;
-      showToast('Loading ' + name + '...', 2600);
+      showToast('Loading ' + currentName + '...', 2600, 'loading');
     }, 550);
 
     loadWatchdog = setTimeout(function() {
       if (token !== navToken) return;
       if (spinner) spinner.classList.remove('show');
-      showToast('Still loading ' + name + '...', 3000);
+      setLoadingState(false);
+      showToast('Still loading ' + currentName + '...', 3000, 'error');
+      showErrorCard('Could not load ' + currentName + ' (timeout)');
+      scheduleAutoDim();
     }, LOAD_WATCHDOG_MS);
   }
 
-  // Swallow the single synthetic click that follows an open-tap
+  function handleZixoLangSelect(btn) {
+    if (!btn) return;
+    const url = btn.getAttribute('data-url') || '';
+    const langLabel = btn.getAttribute('data-lang-label') || '';
+    const langCode = btn.getAttribute('data-lang-code') || '';
+    const name = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
+    const zWrap = getZixoWrapBtn();
+    closeZixoPicker();
+    switchServer(url, zWrap, name, {
+      isZixo: true,
+      langLabel: langLabel,
+      langCode: langCode,
+      save: true
+    });
+  }
+
+  function handleNextServer() {
+    let scope = menu;
+    if (lastAttempt && lastAttempt.btn && lastAttempt.btn.closest) {
+      const sc = lastAttempt.btn.closest('.server-content');
+      if (sc) scope = sc;
+    } else {
+      const activeContent = menu.querySelector('.server-content.active');
+      if (activeContent) scope = activeContent;
+    }
+
+    const candidates = Array.prototype.slice.call(
+      scope.querySelectorAll('.srv-btn[data-action="server"], .srv-btn[data-action="zixo-picker"]')
+    );
+    if (!candidates.length) return;
+
+    let curIdx = -1;
+    if (lastAttempt && lastAttempt.btn) {
+      curIdx = candidates.indexOf(lastAttempt.btn);
+    }
+    if (curIdx < 0) {
+      for (let i = 0; i < candidates.length; i++) {
+        if (candidates[i].classList.contains('active')) { curIdx = i; break; }
+      }
+    }
+    const next = candidates[(curIdx + 1) % candidates.length];
+    if (!next) return;
+
+    if (next.getAttribute('data-action') === 'zixo-picker') {
+      if (!menuOpen) openMenu();
+      openZixoPicker();
+      return;
+    }
+
+    const url = next.getAttribute('data-url') || '';
+    const name = next.getAttribute('data-name') || 'server';
+    switchServer(url, next, name, { save: true });
+  }
+
+  // ── Swallow the single synthetic click after an open-tap ──
   let swallowClickUntil = 0;
 
   function suppressNextClick() {
@@ -492,7 +832,7 @@ export const getPlayerScripts = () => `
     }
   }, true);
 
-  // Pointer / Drag
+  // ── Pointer / Drag ──
   let pressTimer = null;
   let activePointerId = null;
   let isDragging = false;
@@ -512,6 +852,7 @@ export const getPlayerScripts = () => `
 
   function onFloatPointerDown(e) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    clearAutoDim();
 
     if (activePointerId !== null) {
       if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
@@ -553,13 +894,13 @@ export const getPlayerScripts = () => `
       }
       return;
     }
-    const size = getBtnPx();
-    const w = wrapper.clientWidth;
-    const h = wrapper.clientHeight;
+    const W = wrapper.clientWidth;
+    const H = wrapper.clientHeight;
+    const dims = getFloatDims();
     let newX = initialX + (e.clientX - startX);
     let newY = initialY + (e.clientY - startY);
-    newX = Math.min(Math.max(0, newX), Math.max(0, w - size));
-    newY = Math.min(Math.max(0, newY), Math.max(0, h - size));
+    newX = Math.min(Math.max(0, newX), Math.max(0, W - dims.w));
+    newY = Math.min(Math.max(0, newY), Math.max(0, H - dims.h));
     positionFloat(newX, newY);
     if (e.cancelable) e.preventDefault();
   }
@@ -580,9 +921,12 @@ export const getPlayerScripts = () => `
 
     if (wasDragging) {
       if (!cancelled) saveFloatPosition();
+      scheduleAutoDim();
     } else if (!wasMoved && !cancelled && dx <= MOVE_CANCEL && dy <= MOVE_CANCEL) {
       toggleMenu();
       suppressNextClick();
+    } else {
+      scheduleAutoDim();
     }
   }
 
@@ -603,7 +947,15 @@ export const getPlayerScripts = () => `
     if (e.detail === 0) toggleMenu();
   });
 
-  // Ripple
+  floatBtn.addEventListener('mouseenter', function() {
+    if (autoDimTimer) { clearTimeout(autoDimTimer); autoDimTimer = null; }
+    floatBtn.classList.remove('auto-dimmed');
+  });
+  floatBtn.addEventListener('mouseleave', function() {
+    scheduleAutoDim();
+  });
+
+  // ── Ripple ──
   document.addEventListener('click', function(e) {
     if (e.detail === 0) return;
     const target = e.target && e.target.closest ? e.target.closest('.has-ripple') : null;
@@ -624,8 +976,40 @@ export const getPlayerScripts = () => `
     }, 600);
   });
 
-  // Event delegation with strict guards
+  // ── Global click delegation ──
   document.addEventListener('click', function(e) {
+    // 1) Zixo picker layer has highest priority while open
+    if (zixoPickerOpen) {
+      const closeZp = e.target.closest ? e.target.closest('[data-action="close-zixo-picker"]') : null;
+      if (closeZp) {
+        e.preventDefault();
+        closeZixoPicker();
+        return;
+      }
+      const langBtn = e.target.closest ? e.target.closest('[data-action="zixo-lang"]') : null;
+      if (langBtn) {
+        e.preventDefault();
+        handleZixoLangSelect(langBtn);
+        return;
+      }
+      if (zixoPicker && zixoPicker.contains(e.target)) {
+        return;
+      }
+      // Clicked outside picker dialog → hit the overlay
+      const mRect = menu.getBoundingClientRect();
+      const insideMenuArea = (
+        e.clientX >= mRect.left && e.clientX <= mRect.right &&
+        e.clientY >= mRect.top && e.clientY <= mRect.bottom
+      );
+      if (insideMenuArea && menuOpen) {
+        closeZixoPicker();
+      } else {
+        closeZixoPicker();
+        closeMenu();
+      }
+      return;
+    }
+
     const el = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
     if (!el) return;
     const action = el.getAttribute('data-action');
@@ -633,14 +1017,17 @@ export const getPlayerScripts = () => `
     const isBackdrop = (el.id === 'menu-backdrop') || !!el.closest('#menu-backdrop');
 
     if ((insideMenu || isBackdrop) && !menuOpen) return;
-    if ((action === 'server' || action === 'tab') && !menuOpen) return;
+    if ((action === 'server' || action === 'tab' || action === 'zixo-picker') && !menuOpen) return;
 
     if (action === 'server') {
       switchServer(
         el.getAttribute('data-url') || '',
         el,
-        el.getAttribute('data-name') || 'server'
+        el.getAttribute('data-name') || 'server',
+        { save: true }
       );
+    } else if (action === 'zixo-picker') {
+      openZixoPicker();
     } else if (action === 'tab') {
       switchServerTab(el.getAttribute('data-tab'), el, false);
     } else if (action === 'view') {
@@ -649,18 +1036,49 @@ export const getPlayerScripts = () => `
     } else if (action === 'close' || action === 'backdrop') {
       closeMenu();
     } else if (action === 'reset-position') {
+      clearAutoDim();
+      floatBtn.classList.add('float-animating');
       setDefaultPosition();
       saveFloatPosition();
-      showToast('Button position reset', 1800);
+      setTimeout(function() { floatBtn.classList.remove('float-animating'); }, 320);
+      showToast('Button position reset', 1800, 'success');
     } else if (action === 'reset-style') {
       resetStyleSettings();
+    } else if (action === 'error-retry') {
+      hideErrorCard();
+      if (lastAttempt) {
+        const retryOpts = {};
+        for (const k in lastAttempt.opts) retryOpts[k] = lastAttempt.opts[k];
+        retryOpts.fromRestore = false;
+        retryOpts.save = false;
+        switchServer(lastAttempt.url, lastAttempt.btn, lastAttempt.name, retryOpts);
+      }
+    } else if (action === 'error-change-lang') {
+      hideErrorCard();
+      if (!menuOpen) openMenu();
+      openZixoPicker();
+    } else if (action === 'error-next-server') {
+      hideErrorCard();
+      handleNextServer();
     }
   });
 
   document.addEventListener('keydown', function(e) {
-    if (e.key === 'Escape' && menuOpen) closeMenu();
+    if (e.key !== 'Escape') return;
+    if (zixoPickerOpen) {
+      closeZixoPicker();
+      e.preventDefault();
+      return;
+    }
+    if (errorCard && errorCard.classList.contains('show')) {
+      hideErrorCard();
+      e.preventDefault();
+      return;
+    }
+    if (menuOpen) closeMenu();
   });
 
+  // ── Layout observers ──
   if (typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(function() {
       updateCompactMode();
@@ -689,28 +1107,48 @@ export const getPlayerScripts = () => `
     }, 250);
   });
 
+  // ── Initial state ──
   function initCurrentState() {
     const iframeEl = document.getElementById('video-frame');
     if (iframeEl) currentUrl = iframeEl.getAttribute('src') || '';
 
+    currentName = '';
+
     if (currentUrl) {
-      const matched = findBtnByUrl(currentUrl);
-      if (matched) {
-        menu.querySelectorAll('.srv-btn').forEach(function(b) { b.classList.remove('active'); });
-        matched.classList.add('active');
-        const content = matched.closest('.server-content');
-        if (content && content.id && content.id.indexOf('tab-') === 0) {
-          currentTabId = content.id.slice(4);
+      const zLang = findZixoLangBtnByUrl(currentUrl);
+      if (zLang) {
+        const langLabel = zLang.getAttribute('data-lang-label') || '';
+        const zWrap = getZixoWrapBtn();
+        applyActiveServerUI(zWrap, true, langLabel);
+        currentName = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
+        currentTabId = 'embeds';
+      } else {
+        const matched = findNormalBtnByUrl(currentUrl);
+        if (matched) {
+          menu.querySelectorAll('.srv-btn').forEach(function(b) { b.classList.remove('active'); });
+          matched.classList.add('active');
+          const content = matched.closest('.server-content');
+          if (content && content.id && content.id.indexOf('tab-') === 0) {
+            currentTabId = content.id.slice(4);
+          }
+          currentName = matched.getAttribute('data-name') || '';
         }
       }
     }
+
     if (!currentTabId) {
       const activeTab = menu.querySelector('.tabs-container .tab-btn.active');
       if (activeTab) currentTabId = activeTab.getAttribute('data-tab') || '';
     }
+
+    updateFloatLabel(currentName);
   }
 
   menu.setAttribute('inert', '');
+  if (zixoOverlay) {
+    zixoOverlay.setAttribute('aria-hidden', 'true');
+  }
+
   initCurrentState();
   updateCompactMode();
   initFloatOnce();
@@ -726,6 +1164,26 @@ export const getPlayerScripts = () => `
     initFloatOnce();
     if (floatInitialized) clampFloat();
     updateNavIndicator();
+    scheduleAutoDim();
+    maybeRestoreLastServer();
   }, 120);
+
+  // Initial iframe loading ring (best effort)
+  (function initialLoadRing() {
+    const iframeEl = document.getElementById('video-frame');
+    if (!iframeEl) return;
+    const src = iframeEl.getAttribute('src');
+    if (!src) return;
+    setLoadingState(true);
+    let done = false;
+    function finish() {
+      if (done) return;
+      done = true;
+      setLoadingState(false);
+    }
+    iframeEl.addEventListener('load', finish, { once: true });
+    iframeEl.addEventListener('error', finish, { once: true });
+    setTimeout(finish, 8000);
+  })();
 })();
 `;
