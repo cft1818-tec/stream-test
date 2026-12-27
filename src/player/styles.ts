@@ -139,7 +139,7 @@ export const getPlayerStyles = () => `
     color: var(--text);
     opacity: var(--btn-opacity);
     touch-action: none;
-    transition: opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, visibility 0s;
+    transition: opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease, border-color 0.2s ease, visibility 0s;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), inset 0 1px 0 var(--glass-highlight);
   }
   #float-btn:hover { background: var(--glass-bg-strong); }
@@ -172,22 +172,44 @@ export const getPlayerStyles = () => `
   }
   #float-btn.has-label .float-label { display: inline-block; }
 
+  /* Circular loading ring — stays perfectly circular in BOTH modes */
   #float-btn .float-ring {
     position: absolute;
     inset: -2px;
-    border-radius: inherit;
+    border-radius: 50%;
     border: 2px solid transparent;
-    border-top-color: rgba(255, 255, 255, 0.85);
+    border-top-color: rgba(255, 255, 255, 0.9);
+    box-sizing: border-box;
     opacity: 0;
     pointer-events: none;
     animation: spin 0.8s linear infinite;
     transition: opacity 0.15s ease;
+  }
+  /* In pill (label) mode, ring hugs only the dots icon, not the whole pill */
+  #float-btn.has-label .float-ring {
+    inset: auto;
+    left: 4px;
+    top: 50%;
+    width: calc(var(--btn-size) * 0.52 + 8px);
+    height: calc(var(--btn-size) * 0.52 + 8px);
+    margin-top: calc(var(--btn-size) * -0.26 - 4px);
+    border-radius: 50%;
   }
   #float-btn.is-loading .float-ring { opacity: 1; }
 
   #float-btn.auto-dimmed {
     opacity: max(0.15, calc(var(--btn-opacity) * 0.5));
   }
+  #float-btn.is-loading {
+    opacity: 1;
+    border-color: rgba(255, 255, 255, 0.28);
+    animation: floatLoadPulse 1.4s ease-in-out infinite;
+  }
+  @keyframes floatLoadPulse {
+    0%, 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 0 rgba(255, 255, 255, 0.14), inset 0 1px 0 var(--glass-highlight); }
+    50% { box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 0 0 4px rgba(255, 255, 255, 0.04), inset 0 1px 0 var(--glass-highlight); }
+  }
+
   #float-btn.float-animating {
     transition: left 0.28s cubic-bezier(0.22, 1, 0.36, 1), top 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
   }
