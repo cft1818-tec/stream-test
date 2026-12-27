@@ -3,6 +3,7 @@ import { getPlayerStyles } from './styles';
 import {
   renderTabs,
   renderServerContents,
+  renderZixoPicker,
   escapeHtml
 } from './components';
 import { getPlayerScripts } from './scripts';
@@ -74,7 +75,9 @@ export function generatePlayerHTML(
     <div id="toast-notification" role="status" aria-live="polite"></div>
 
     <button type="button" id="float-btn" aria-label="Open server menu">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+      <span class="float-ring" aria-hidden="true"></span>
+      <svg class="float-dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+      <span class="float-label" id="float-label"></span>
     </button>
 
     <div id="server-menu" role="dialog" aria-label="Player menu" aria-hidden="true">
@@ -116,6 +119,32 @@ export function generatePlayerHTML(
           <input type="range" class="setting-slider" id="opacity-slider" min="10" max="100" value="50">
         </div>
 
+        <div class="toggle-list">
+          <div class="toggle-row">
+            <span class="toggle-title">Remember last server</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggle-remember" checked>
+              <span class="toggle-slider" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <span class="toggle-title">Keep menu open after switch</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggle-keep-open">
+              <span class="toggle-slider" aria-hidden="true"></span>
+            </label>
+          </div>
+
+          <div class="toggle-row">
+            <span class="toggle-title">Auto-dim trigger</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggle-autodim" checked>
+              <span class="toggle-slider" aria-hidden="true"></span>
+            </label>
+          </div>
+        </div>
+
         <p class="setting-hint">Tap and hold the floating button for 0.5s to drag and reposition it.</p>
 
         <div class="settings-actions">
@@ -125,6 +154,28 @@ export function generatePlayerHTML(
       </div>
 
     </div>
+
+    <!-- Error card (inactive by default; Step 3 logic shows it) -->
+    <div id="error-card" role="alert" aria-live="assertive">
+      <div class="ec-inner">
+        <div class="ec-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <circle cx="12" cy="16" r="0.7" fill="currentColor"></circle>
+          </svg>
+        </div>
+        <div class="ec-title">Playback failed</div>
+        <div class="ec-msg" id="error-card-msg">Couldn't load this server</div>
+        <div class="ec-actions">
+          <button type="button" class="ec-btn ec-btn-primary has-ripple" data-action="error-retry">Retry</button>
+          <button type="button" class="ec-btn has-ripple" id="error-lang-btn" data-action="error-change-lang" hidden>Change Language</button>
+          <button type="button" class="ec-btn has-ripple" data-action="error-next-server">Next Server</button>
+        </div>
+      </div>
+    </div>
+
+    ${renderZixoPicker(type, tmdbEmbeds)}
   </div>
 
   <script>${getPlayerScripts()}</script>
