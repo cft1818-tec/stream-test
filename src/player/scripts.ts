@@ -23,6 +23,8 @@ export const getPlayerScripts = () => `
   const toast = document.getElementById('toast-notification');
   const floatBtn = document.getElementById('float-btn');
   const floatLabel = document.getElementById('float-label');
+  const prevArrow = floatBtn ? floatBtn.querySelector('.float-prev') : null;
+  const nextArrow = floatBtn ? floatBtn.querySelector('.float-next') : null;
   const sizeSlider = document.getElementById('size-slider');
   const opacitySlider = document.getElementById('opacity-slider');
   const sizeVal = document.getElementById('size-val');
@@ -38,6 +40,7 @@ export const getPlayerScripts = () => `
   const rememberChk = document.getElementById('toggle-remember');
   const keepOpenChk = document.getElementById('toggle-keep-open');
   const autoDimChk = document.getElementById('toggle-autodim');
+  const quickArrowsChk = document.getElementById('toggle-quick-arrows');
 
   if (!wrapper || !menu || !floatBtn) return;
 
@@ -56,6 +59,8 @@ export const getPlayerScripts = () => `
   const REMEMBER_KEY = 'sb_remember_server';
   const KEEP_OPEN_KEY = 'sb_keep_menu';
   const AUTODIM_KEY = 'sb_autodim';
+  const QUICK_ARROWS_KEY = 'sb_quick_arrows';
+  const ZIXO_LAST_LANG_KEY = 'sb_zixo_last_lang';
   const LAST_PREFIX = 'sb_last_server_';
 
   // Safe storage wrapper
@@ -105,10 +110,12 @@ export const getPlayerScripts = () => `
   let rememberEnabled = storage.getItem(REMEMBER_KEY) !== '0';
   let keepMenuEnabled = storage.getItem(KEEP_OPEN_KEY) === '1';
   let autoDimEnabled = storage.getItem(AUTODIM_KEY) !== '0';
+  let quickArrowsEnabled = storage.getItem(QUICK_ARROWS_KEY) !== '0';
 
   if (rememberChk) rememberChk.checked = rememberEnabled;
   if (keepOpenChk) keepOpenChk.checked = keepMenuEnabled;
   if (autoDimChk) autoDimChk.checked = autoDimEnabled;
+  if (quickArrowsChk) quickArrowsChk.checked = quickArrowsEnabled;
 
   if (rememberChk) {
     rememberChk.addEventListener('change', function() {
@@ -128,6 +135,13 @@ export const getPlayerScripts = () => `
       storage.setItem(AUTODIM_KEY, autoDimEnabled ? '1' : '0');
       if (!autoDimEnabled) clearAutoDim();
       else scheduleAutoDim();
+    });
+  }
+  if (quickArrowsChk) {
+    quickArrowsChk.addEventListener('change', function() {
+      quickArrowsEnabled = !!this.checked;
+      storage.setItem(QUICK_ARROWS_KEY, quickArrowsEnabled ? '1' : '0');
+      updateArrowsVisibility();
     });
   }
 
@@ -307,6 +321,7 @@ export const getPlayerScripts = () => `
       floatBtn.classList.remove('has-label');
       floatBtn.setAttribute('aria-label', 'Open server menu');
     }
+    updateArrowsVisibility();
     requestAnimationFrame(function() {
       if (floatInitialized) clampFloat();
     });
@@ -467,8 +482,6 @@ export const getPlayerScripts = () => `
     requestAnimationFrame(initTabAnimations);
   }
 
-  // ✅ prefers tab-scoped search first, so duplicate URLs across tabs (e.g. HDPlay in
-  // MAIN and EMBEDS) resolve to the button in the intended tab.
   function findNormalBtnByUrl(url, preferredTabId) {
     if (!url) return null;
     if (preferredTabId) {
@@ -627,6 +640,24 @@ export const getPlayerScripts = () => `
     }
   }
 
+  // ── Zixo last lang (for quick arrows) ──
+  function saveZixoLastLang(code, label) {
+    if (!code) return;
+    try {
+      storage.setItem(ZIXO_LAST_LANG_KEY, JSON.stringify({ code: code, label: label || '' }));
+    } catch (err) {}
+  }
+
+  function getZixoLastLang() {
+    try {
+      const raw = storage.getItem(ZIXO_LAST_LANG_KEY);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (obj && obj.code) return obj;
+    } catch (err) {}
+    return null;
+  }
+
   // ── Error card ──
   function hideErrorCard() {
     if (!errorCard) return;
@@ -657,7 +688,6 @@ export const getPlayerScripts = () => `
     } catch (err) {}
   }
 
-  // Returns true if restore switch occurred (so initial load tracking can be skipped)
   function tryRestoreLastServer() {
     if (!rememberEnabled) return false;
     let saved = null;
@@ -725,7 +755,7 @@ export const getPlayerScripts = () => `
     const src = iframeEl.getAttribute('src');
     if (!src || !currentName) return;
 
-    const token = navToken; // expected 0
+    const token = navToken;
     const nameSnapshot = currentName;
 
     setLoadingState(true);
@@ -772,7 +802,6 @@ export const getPlayerScripts = () => `
       if (done || token !== navToken) return;
       if (spinner) spinner.classList.remove('show');
       setLoadingState(false);
-      // Don't set done — allow "Playing" toast when load completes
     }, SOFT_LOAD_MS);
 
     loadWatchdog = setTimeout(function() {
@@ -800,6 +829,10 @@ export const getPlayerScripts = () => `
 
     applyActiveServerUI(btn, !!opts.isZixo, opts.langLabel || '');
     updateFloatLabel(currentName);
+
+    if (opts.isZixo && opts.langCode) {
+      saveZixoLastLang(opts.langCode, opts.langLabel || '');
+    }
 
     if (!keepMenuEnabled) {
       closeMenu();
@@ -934,6 +967,130 @@ export const getPlayerScripts = () => `
     const url = next.getAttribute('data-url') || '';
     const name = next.getAttribute('data-name') || 'server';
     switchServer(url, next, name, { save: true });
+  }
+
+  // ── Quick switch arrows (per-tab cycle) ──
+  function getCurrentTabCandidates() {
+    if (!currentTabId) return [];
+    const sc = document.getElementById('tab-' + currentTabId);
+    if (!sc) return [];
+    return Array.prototype.slice.call(
+      sc.querySelectorAll('.srv-btn[data-action="server"], .srv-btn[data-action="zixo-picker"]')
+    );
+  }
+
+  function updateArrowsVisibility() {
+    if (!quickArrowsEnabled || !currentName) {
+      floatBtn.classList.remove('has-arrows');
+      return;
+    }
+    const candidates = getCurrentTabCandidates();
+    if (candidates.length < 2) {
+      floatBtn.classList.remove('has-arrows');
+      return;
+    }
+    floatBtn.classList.add('has-arrows');
+  }
+
+  function handleZixoQuickSwitch() {
+    const saved = getZixoLastLang();
+    if (saved && saved.code) {
+      const zWrap = getZixoWrapBtn();
+      const zLangBtn = menu.querySelector('[data-action="zixo-lang"][data-lang-code="' + saved.code + '"]');
+      if (zLangBtn) {
+        const url = zLangBtn.getAttribute('data-url') || '';
+        const langLabel = saved.label || zLangBtn.getAttribute('data-lang-label') || '';
+        const name = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
+        switchServer(url, zWrap, name, {
+          isZixo: true,
+          langLabel: langLabel,
+          langCode: saved.code,
+          save: true
+        });
+        return;
+      }
+    }
+    // No saved lang yet → open menu + picker
+    if (!menuOpen) openMenu();
+    openZixoPicker();
+  }
+
+  function handleQuickArrow(dir) {
+    const candidates = getCurrentTabCandidates();
+    if (candidates.length < 2) return;
+
+    let curIdx = -1;
+    if (lastAttempt && lastAttempt.btn) {
+      curIdx = candidates.indexOf(lastAttempt.btn);
+    }
+    if (curIdx < 0) {
+      for (let i = 0; i < candidates.length; i++) {
+        if (candidates[i].classList.contains('active')) { curIdx = i; break; }
+      }
+    }
+    if (curIdx < 0) {
+      for (let i = 0; i < candidates.length; i++) {
+        if (candidates[i].getAttribute('data-url') === currentUrl) { curIdx = i; break; }
+      }
+    }
+    if (curIdx < 0) return;
+
+    let nextIdx;
+    if (dir === 'next') {
+      nextIdx = (curIdx + 1) % candidates.length;
+    } else {
+      nextIdx = (curIdx - 1 + candidates.length) % candidates.length;
+    }
+    const next = candidates[nextIdx];
+    if (!next) return;
+
+    if (next.getAttribute('data-action') === 'zixo-picker') {
+      handleZixoQuickSwitch();
+      return;
+    }
+
+    const url = next.getAttribute('data-url') || '';
+    const name = next.getAttribute('data-name') || 'server';
+    switchServer(url, next, name, { save: true });
+  }
+
+  function onArrowPointerDown(e, dir) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.stopPropagation();
+    if (e.cancelable) e.preventDefault();
+    const arrowEl = e.currentTarget;
+    const pid = e.pointerId;
+    const sx = e.clientX;
+    const sy = e.clientY;
+    try { arrowEl.setPointerCapture(pid); } catch (err) {}
+
+    function cleanup() {
+      try { arrowEl.releasePointerCapture(pid); } catch (err) {}
+      arrowEl.removeEventListener('pointerup', onUp);
+      arrowEl.removeEventListener('pointercancel', onCancel);
+    }
+    function onUp(e2) {
+      if (e2.pointerId !== pid) return;
+      const dx = Math.abs(e2.clientX - sx);
+      const dy = Math.abs(e2.clientY - sy);
+      cleanup();
+      if (dx <= MOVE_CANCEL && dy <= MOVE_CANCEL) {
+        handleQuickArrow(dir);
+      }
+    }
+    function onCancel(e2) {
+      if (e2.pointerId !== pid) return;
+      cleanup();
+    }
+    arrowEl.addEventListener('pointerup', onUp);
+    arrowEl.addEventListener('pointercancel', onCancel);
+  }
+
+  if (prevArrow) {
+    prevArrow.addEventListener('pointerdown', function(e) { onArrowPointerDown(e, 'prev'); });
+  }
+  if (nextArrow) {
+    nextArrow.addEventListener('pointerdown', function(e) { onArrowPointerDown(e, 'next'); });
   }
 
   // ── Swallow the single synthetic click after an open-tap ──
@@ -1096,7 +1253,6 @@ export const getPlayerScripts = () => `
 
   // ── Global click delegation ──
   document.addEventListener('click', function(e) {
-    // Error card backdrop dismiss
     if (errorCard && errorCard.classList.contains('show') && e.target === errorCard) {
       hideErrorCard();
       scheduleAutoDim();
@@ -1238,8 +1394,6 @@ export const getPlayerScripts = () => `
 
     currentName = '';
 
-    // Prefer the server-rendered active tab (defaultTab) so duplicate URLs across
-    // tabs resolve to the correct initial button.
     if (!currentTabId) {
       const activeContent = menu.querySelector('.server-content.active');
       if (activeContent && activeContent.id && activeContent.id.indexOf('tab-') === 0) {
@@ -1282,8 +1436,6 @@ export const getPlayerScripts = () => `
 
   initCurrentState();
 
-  // Try restore FIRST (synchronously) so that if the user has a remembered server,
-  // the default server load gets aborted immediately and the initial load tracking is skipped.
   const restored = tryRestoreLastServer();
 
   if (!restored) {
