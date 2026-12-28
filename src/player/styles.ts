@@ -144,15 +144,26 @@ export const getPlayerStyles = () => `
   }
   #float-btn:hover { background: var(--glass-bg-strong); }
   #float-btn:active { transform: scale(0.96); }
-  #float-btn .float-dots {
-    height: 52%;
-    width: auto;
-    aspect-ratio: 1 / 1;
+
+  /* Dots + ring wrapper (auto-aligns ring with dots in both modes) */
+  #float-btn .float-dots-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex: 0 0 auto;
+    width: calc(var(--btn-size) * 0.52);
+    height: calc(var(--btn-size) * 0.52);
+    aspect-ratio: 1 / 1;
+  }
+  #float-btn .float-dots {
+    width: 100%;
+    height: 100%;
     fill: currentColor;
     pointer-events: none;
     display: block;
   }
+
   #float-btn .float-label {
     display: none;
     font-size: 11.5px;
@@ -172,10 +183,10 @@ export const getPlayerStyles = () => `
   }
   #float-btn.has-label .float-label { display: inline-block; }
 
-  /* Circular loading ring — stays perfectly circular in BOTH modes */
+  /* Circular loading ring — hugs dots (wrapper-sized, works in both circle & pill) */
   #float-btn .float-ring {
     position: absolute;
-    inset: -2px;
+    inset: -3px;
     border-radius: 50%;
     border: 2px solid transparent;
     border-top-color: rgba(255, 255, 255, 0.9);
@@ -185,17 +196,47 @@ export const getPlayerStyles = () => `
     animation: spin 0.8s linear infinite;
     transition: opacity 0.15s ease;
   }
-  /* In pill (label) mode, ring hugs only the dots icon, not the whole pill */
-  #float-btn.has-label .float-ring {
-    inset: auto;
-    left: 4px;
-    top: 50%;
-    width: calc(var(--btn-size) * 0.52 + 8px);
-    height: calc(var(--btn-size) * 0.52 + 8px);
-    margin-top: calc(var(--btn-size) * -0.26 - 4px);
-    border-radius: 50%;
-  }
   #float-btn.is-loading .float-ring { opacity: 1; }
+
+  /* Quick-switch arrows (only visible with .has-arrows) */
+  #float-btn .float-arrow {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 100%;
+    flex: 0 0 auto;
+    cursor: pointer;
+    color: var(--text-muted);
+    opacity: 0.65;
+    transition: opacity 0.15s ease, color 0.15s ease, transform 0.12s ease;
+    touch-action: none;
+  }
+  #float-btn.has-arrows .float-arrow { display: inline-flex; }
+  #float-btn .float-arrow:hover { opacity: 1; color: var(--text); }
+  #float-btn .float-arrow:active { transform: scale(0.9); }
+  #float-btn .float-arrow svg {
+    width: 12px;
+    height: 12px;
+    pointer-events: none;
+    display: block;
+  }
+  #float-btn .float-arrow svg polyline {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  /* Pill layout when arrows are shown */
+  #float-btn.has-label.has-arrows {
+    padding: 0 4px;
+    gap: 4px;
+  }
+  #float-btn.has-label.has-arrows .float-label {
+    max-width: 78px;
+  }
 
   #float-btn.auto-dimmed {
     opacity: max(0.15, calc(var(--btn-opacity) * 0.5));
@@ -1073,6 +1114,7 @@ export const getPlayerStyles = () => `
   #player-wrapper.is-compact #error-card { padding: 6px; }
   #player-wrapper.is-compact .ec-inner { padding: 9px; gap: 5px; border-radius: 12px; }
   #player-wrapper.is-compact .ec-btn { min-height: 30px; font-size: 11px; padding: 0 8px; border-radius: 7px; }
+  #player-wrapper.is-compact #float-btn.has-label.has-arrows .float-label { max-width: 64px; }
 
   #player-wrapper.is-ultra-compact #server-menu {
     width: 98%;
@@ -1126,6 +1168,21 @@ export const getPlayerStyles = () => `
   #player-wrapper.is-ultra-compact .ec-title { font-size: 11.5px; }
   #player-wrapper.is-ultra-compact .ec-msg { font-size: 10.5px; }
   #player-wrapper.is-ultra-compact .ec-btn { min-height: 28px; font-size: 10.5px; padding: 0 7px; border-radius: 7px; }
+
+  /* Ultra-compact trigger: hide label, keep arrows for compact pill */
+  #player-wrapper.is-ultra-compact #float-btn .float-label {
+    display: none;
+  }
+  #player-wrapper.is-ultra-compact #float-btn.has-arrows {
+    padding: 0 2px;
+    gap: 2px;
+  }
+  #player-wrapper.is-ultra-compact #float-btn.has-label:not(.has-arrows) {
+    padding: 0;
+    border-radius: 50%;
+    width: var(--btn-size);
+    min-width: 0;
+  }
 
   /* When menu is open, toast relocates to bottom so it doesn't cover the menu header.
      Placed AFTER compact/ultra-compact so it wins specificity (all 3-1-0) for top. */
