@@ -1128,7 +1128,7 @@ export const getPlayerStyles = () => `
   #player-wrapper.is-ultra-compact .ec-btn { min-height: 28px; font-size: 10.5px; padding: 0 7px; border-radius: 7px; }
 
   /* When menu is open, toast relocates to bottom so it doesn't cover the menu header.
-     Placed AFTER compact/ultra-compact so it wins specificity (all 3-1-0) for `top`. */
+     Placed AFTER compact/ultra-compact so it wins specificity (all 3-1-0) for top. */
   #player-wrapper.menu-open #toast-notification {
     top: auto;
     bottom: 10px;
