@@ -467,8 +467,19 @@ export const getPlayerScripts = () => `
     requestAnimationFrame(initTabAnimations);
   }
 
-  function findNormalBtnByUrl(url) {
+  // ✅ prefers tab-scoped search first, so duplicate URLs across tabs (e.g. HDPlay in
+  // MAIN and EMBEDS) resolve to the button in the intended tab.
+  function findNormalBtnByUrl(url, preferredTabId) {
     if (!url) return null;
+    if (preferredTabId) {
+      const sc = document.getElementById('tab-' + preferredTabId);
+      if (sc) {
+        const btns = sc.querySelectorAll('.srv-btn[data-action="server"]');
+        for (let i = 0; i < btns.length; i++) {
+          if (btns[i].getAttribute('data-url') === url) return btns[i];
+        }
+      }
+    }
     const allBtns = menu.querySelectorAll('.srv-btn[data-action="server"]');
     for (let i = 0; i < allBtns.length; i++) {
       if (allBtns[i].getAttribute('data-url') === url) return allBtns[i];
@@ -530,7 +541,7 @@ export const getPlayerScripts = () => `
       currentName = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
       updateFloatLabel(currentName);
     } else {
-      const normal = findNormalBtnByUrl(currentUrl) || menu.querySelector('.srv-btn.active[data-action="server"]');
+      const normal = findNormalBtnByUrl(currentUrl, currentTabId) || menu.querySelector('.srv-btn.active[data-action="server"]');
       if (normal) {
         applyActiveServerUI(normal, false, '');
         currentName = normal.getAttribute('data-name') || '';
@@ -672,7 +683,7 @@ export const getPlayerScripts = () => `
       });
       return true;
     } else {
-      const btn = findNormalBtnByUrl(saved.url);
+      const btn = findNormalBtnByUrl(saved.url, saved.tabId || currentTabId);
       if (!btn) return false;
       const name = saved.name || btn.getAttribute('data-name') || 'server';
       switchServer(saved.url, btn, name, {
@@ -697,7 +708,7 @@ export const getPlayerScripts = () => `
         opts: { isZixo: true, langLabel: langLabel, langCode: zLang.getAttribute('data-lang-code') || '', save: false }
       };
     } else {
-      const btn = findNormalBtnByUrl(currentUrl);
+      const btn = findNormalBtnByUrl(currentUrl, currentTabId);
       lastAttempt = {
         url: currentUrl,
         btn: btn,
@@ -844,7 +855,8 @@ export const getPlayerScripts = () => `
         name: currentName,
         isZixo: !!opts.isZixo,
         langCode: opts.langCode || '',
-        langLabel: opts.langLabel || ''
+        langLabel: opts.langLabel || '',
+        tabId: currentTabId
       });
     }
 
@@ -1226,6 +1238,18 @@ export const getPlayerScripts = () => `
 
     currentName = '';
 
+    // Prefer the server-rendered active tab (defaultTab) so duplicate URLs across
+    // tabs resolve to the correct initial button.
+    if (!currentTabId) {
+      const activeContent = menu.querySelector('.server-content.active');
+      if (activeContent && activeContent.id && activeContent.id.indexOf('tab-') === 0) {
+        currentTabId = activeContent.id.slice(4);
+      } else {
+        const activeTab = menu.querySelector('.tabs-container .tab-btn.active');
+        if (activeTab) currentTabId = activeTab.getAttribute('data-tab') || '';
+      }
+    }
+
     if (currentUrl) {
       const zLang = findZixoLangBtnByUrl(currentUrl);
       if (zLang) {
@@ -1235,7 +1259,7 @@ export const getPlayerScripts = () => `
         currentName = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
         currentTabId = 'embeds';
       } else {
-        const matched = findNormalBtnByUrl(currentUrl);
+        const matched = findNormalBtnByUrl(currentUrl, currentTabId);
         if (matched) {
           menu.querySelectorAll('.srv-btn').forEach(function(b) { b.classList.remove('active'); });
           matched.classList.add('active');
@@ -1246,11 +1270,6 @@ export const getPlayerScripts = () => `
           currentName = matched.getAttribute('data-name') || '';
         }
       }
-    }
-
-    if (!currentTabId) {
-      const activeTab = menu.querySelector('.tabs-container .tab-btn.active');
-      if (activeTab) currentTabId = activeTab.getAttribute('data-tab') || '';
     }
 
     updateFloatLabel(currentName);
