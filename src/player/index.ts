@@ -22,7 +22,6 @@ export function generatePlayerHTML(
   const tmdbEmbeds = streams.filter(s => s.source === 'embed' && type !== 'ani');
   const aniEmbeds = streams.filter(s => s.source === 'embed' && type === 'ani');
 
-  // Default Tab Logic (Priority Based) — পুরনো আচরণ হুবহু
   let defaultTab = '';
   if (type === 'ani') {
     if (reanimeStreams.length > 0) {
@@ -44,7 +43,6 @@ export function generatePlayerHTML(
     }
   }
 
-  // Numbering Duplicate Tooniboy Servers
   const serverCount: Record<string, number> = {};
   tooniboyStreams.forEach(s => { serverCount[s.server] = (serverCount[s.server] || 0) + 1; });
   const serverCurrentIndex: Record<string, number> = {};
@@ -54,7 +52,6 @@ export function generatePlayerHTML(
     return { ...s, displayName: `${s.server}${num}` };
   });
 
-  // পুরনো আচরণ হুবহু: initial iframe src = streams[0]?.url
   const initialUrl = (streams[0] && streams[0].url) ? streams[0].url : '';
   const iframeSrcAttr = initialUrl ? ` src="${escapeHtml(initialUrl)}"` : '';
 
@@ -75,9 +72,17 @@ export function generatePlayerHTML(
     <div id="toast-notification" role="status" aria-live="polite"></div>
 
     <button type="button" id="float-btn" aria-label="Open server menu">
-      <span class="float-ring" aria-hidden="true"></span>
-      <svg class="float-dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+      <span class="float-arrow float-prev" aria-label="Previous server">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+      </span>
+      <span class="float-dots-wrap">
+        <span class="float-ring" aria-hidden="true"></span>
+        <svg class="float-dots" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></svg>
+      </span>
       <span class="float-label" id="float-label"></span>
+      <span class="float-arrow float-next" aria-label="Next server">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+      </span>
     </button>
 
     <div id="server-menu" role="dialog" aria-label="Player menu" aria-hidden="true">
@@ -93,7 +98,6 @@ export function generatePlayerHTML(
         </button>
       </div>
 
-      <!-- Server View -->
       <div class="menu-view active" id="view-server">
         <div class="tabs-container">
           ${renderTabs(type, defaultTab, numberedTooniboy, reanimeStreams, tmdbEmbeds, aniEmbeds)}
@@ -101,7 +105,6 @@ export function generatePlayerHTML(
         ${renderServerContents(type, defaultTab, numberedTooniboy, reanimeStreams, tmdbEmbeds, aniEmbeds)}
       </div>
 
-      <!-- Settings View -->
       <div class="menu-view settings-view" id="view-settings">
         <div class="setting-item">
           <label class="setting-label" for="size-slider">
@@ -143,6 +146,14 @@ export function generatePlayerHTML(
               <span class="toggle-slider" aria-hidden="true"></span>
             </label>
           </div>
+
+          <div class="toggle-row">
+            <span class="toggle-title">Quick switch arrows</span>
+            <label class="toggle-switch">
+              <input type="checkbox" id="toggle-quick-arrows" checked>
+              <span class="toggle-slider" aria-hidden="true"></span>
+            </label>
+          </div>
         </div>
 
         <p class="setting-hint">Tap and hold the floating button for 0.5s to drag and reposition it.</p>
@@ -155,7 +166,6 @@ export function generatePlayerHTML(
 
     </div>
 
-    <!-- Error card (inactive by default; Step 3 logic shows it) -->
     <div id="error-card" role="alert" aria-live="assertive">
       <div class="ec-inner">
         <div class="ec-icon" aria-hidden="true">
