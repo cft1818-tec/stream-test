@@ -106,7 +106,7 @@ export function getTmdbEmbeds(
     },
   ];
 
-  // 8. HDPlay — unchanged, only when IMDb ID is available
+  // 8. HDPlay — conditional (only when IMDb ID is available)
   if (imdbId) {
     const hdplayUrl =
       type === 'tv'
@@ -115,15 +115,15 @@ export function getTmdbEmbeds(
     streams.push({ server: 'HDPlay', url: hdplayUrl, source: 'embed' });
   }
 
-  // 9. Vido (Vidout) — TMDB only, single URL, no imdbId required
+  // 9. Vixo (renamed from old Vido — vidout.pages.dev URL unchanged)
   streams.push({
-    server: 'Vido',
+    server: 'Vixo',
     url: `https://vidout.pages.dev/embed/${path}`,
     source: 'embed',
   });
 
-  // 10. Zixo (Zxcstream) — multi-language. One stream per dubLang value.
-  //     UI (Step 2) groups server==='Zixo' into a single button + language picker,
+  // 10. Zixo (Zxcstream) — multi-language: one stream per dubLang value.
+  //     UI groups server==='Zixo' into a single button + language picker,
   //     using langCode/langLabel from each entry.
   ZIXO_LANGUAGES.forEach((lang) => {
     streams.push({
@@ -133,6 +133,20 @@ export function getTmdbEmbeds(
       langCode: lang.code,
       langLabel: lang.label,
     });
+  });
+
+  // 11. Vido (new — vidobox.us.cc)
+  streams.push({
+    server: 'Vido',
+    url: `https://vidobox.us.cc/${path}`,
+    source: 'embed',
+  });
+
+  // 12. Emdo (new — embedo.cc)
+  streams.push({
+    server: 'Emdo',
+    url: `https://embedo.cc/embed/${path}`,
+    source: 'embed',
   });
 
   return streams;
@@ -153,6 +167,7 @@ export function getAnimeEmbeds(
         url: `https://anixo.buzz/embed/ani/${anilistId}/${episode}?track=${track}&server=${i}`,
         source: 'embed',
         type: track,
+        tabId: 'vs-embed',
       });
     }
   };
@@ -160,26 +175,38 @@ export function getAnimeEmbeds(
   addVidstream('sub');
   addVidstream('dub');
 
-  // ── H-PLAY (Vidwave Hindi) ──
+  // ── MULTI (h-embed) — Strm-play BEFORE H-PLAY ──
+  // Strm-play: single URL, no sub/dub slot (built-in audio track switch in player)
+  embeds.push({
+    server: 'Strm-play',
+    url: `https://strm.cx/stream/anilist/${anilistId}/${episode}/dub`,
+    source: 'embed',
+    tabId: 'h-embed',
+  });
+
+  // H-PLAY (Vidwave Hindi) — single URL, no sub/dub
   embeds.push({
     server: 'H-PLAY',
     url: `https://embed.vidwave.sbs/anime/hindi/${anilistId}/${episode}`,
     source: 'embed',
+    tabId: 'h-embed',
   });
 
-  // ── KAI HD ──
+  // ── KAI EMBED (KAI HD) — sub + dub ──
   if (malId) {
     embeds.push({
       server: 'KAI HD',
       url: `https://embed.vidwave.sbs/kai/mal/${malId}/${episode}/sub`,
       source: 'embed',
       type: 'sub',
+      tabId: 'kai-embed',
     });
     embeds.push({
       server: 'KAI HD',
       url: `https://embed.vidwave.sbs/kai/mal/${malId}/${episode}/dub`,
       source: 'embed',
       type: 'dub',
+      tabId: 'kai-embed',
     });
   }
 
