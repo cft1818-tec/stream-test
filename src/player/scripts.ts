@@ -688,6 +688,10 @@ export const getPlayerScripts = () => `
     } catch (err) {}
   }
 
+  // ✅ FIX: Prefer CURRENT button attributes over stale saved.* values.
+  // This fixes renames like Vido → Vixo: old localStorage entries still carry
+  // the old name; reading the button's data-name/data-lang-label/data-lang-code
+  // first ensures the restored name matches what the UI shows.
   function tryRestoreLastServer() {
     if (!rememberEnabled) return false;
     let saved = null;
@@ -702,12 +706,13 @@ export const getPlayerScripts = () => `
       const zLangBtn = findZixoLangBtnByUrl(saved.url);
       if (!zLangBtn) return false;
       const zWrap = getZixoWrapBtn();
-      const langLabel = saved.langLabel || zLangBtn.getAttribute('data-lang-label') || '';
+      const langLabel = zLangBtn.getAttribute('data-lang-label') || saved.langLabel || '';
+      const langCode = zLangBtn.getAttribute('data-lang-code') || saved.langCode || '';
       const name = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
       switchServer(saved.url, zWrap, name, {
         isZixo: true,
         langLabel: langLabel,
-        langCode: saved.langCode || zLangBtn.getAttribute('data-lang-code') || '',
+        langCode: langCode,
         fromRestore: true,
         save: false
       });
@@ -715,7 +720,7 @@ export const getPlayerScripts = () => `
     } else {
       const btn = findNormalBtnByUrl(saved.url, saved.tabId || currentTabId);
       if (!btn) return false;
-      const name = saved.name || btn.getAttribute('data-name') || 'server';
+      const name = btn.getAttribute('data-name') || saved.name || 'server';
       switchServer(saved.url, btn, name, {
         fromRestore: true,
         save: false
@@ -992,6 +997,7 @@ export const getPlayerScripts = () => `
     floatBtn.classList.add('has-arrows');
   }
 
+  // ✅ FIX: Prefer the button's current data-lang-label over stale saved.label.
   function handleZixoQuickSwitch() {
     const saved = getZixoLastLang();
     if (saved && saved.code) {
@@ -999,7 +1005,7 @@ export const getPlayerScripts = () => `
       const zLangBtn = menu.querySelector('[data-action="zixo-lang"][data-lang-code="' + saved.code + '"]');
       if (zLangBtn) {
         const url = zLangBtn.getAttribute('data-url') || '';
-        const langLabel = saved.label || zLangBtn.getAttribute('data-lang-label') || '';
+        const langLabel = zLangBtn.getAttribute('data-lang-label') || saved.label || '';
         const name = 'Zixo' + (langLabel ? ' · ' + langLabel : '');
         switchServer(url, zWrap, name, {
           isZixo: true,
