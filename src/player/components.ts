@@ -1,4 +1,12 @@
 import { StreamLink } from '../types';
+import {
+  ANIME_TABS,
+  AnimeTabDef,
+  combineAnimeStreams,
+  filterStreamsForTab,
+  hasStreamsForTab,
+  getAnimeTabById
+} from './animeRegistry';
 
 export function escapeHtml(input: string): string {
   return String(input == null ? '' : input)
@@ -26,6 +34,11 @@ function emptyState(title: string, subtitle: string): string {
     </div>`;
 }
 
+/**
+ * Compute the initial iframe URL.
+ * For anime: registry-driven — find tab def → filter streams → first URL.
+ * For TMDB: based on `defaultTab` (main / embeds).
+ */
 export function resolveInitialUrl(
   type: string,
   defaultTab: string,
@@ -35,18 +48,12 @@ export function resolveInitialUrl(
   aniEmbeds: any[]
 ): string {
   if (type === 'ani') {
-    const subReanime = reanime.filter(s => s.type === 'sub');
-    const dubReanime = reanime.filter(s => s.type === 'dub');
-    const vsSub = aniEmbeds.filter(e => e.server.includes('Vidstream') && e.type === 'sub');
-    const vsDub = aniEmbeds.filter(e => e.server.includes('Vidstream') && e.type === 'dub');
-    const hPlay = aniEmbeds.filter(e => e.server === 'H-PLAY');
-    const kaiSub = aniEmbeds.filter(e => e.server === 'KAI HD' && e.type === 'sub');
-    const kaiDub = aniEmbeds.filter(e => e.server === 'KAI HD' && e.type === 'dub');
-
-    if (defaultTab === 'main-hd') return firstUrl(subReanime) || firstUrl(dubReanime);
-    if (defaultTab === 'vs-embed') return firstUrl(vsSub) || firstUrl(vsDub);
-    if (defaultTab === 'h-embed') return firstUrl(hPlay);
-    if (defaultTab === 'kai-embed') return firstUrl(kaiSub) || firstUrl(kaiDub);
+    const combined = combineAnimeStreams(reanime, aniEmbeds);
+    const tab = getAnimeTabById(defaultTab);
+    if (tab) {
+      const streams = filterStreamsForTab(tab, combined);
+      return firstUrl(streams);
+    }
     return '';
   }
 
@@ -128,25 +135,21 @@ export function renderTabs(
   aniEmbeds: any[]
 ) {
   if (type === 'ani') {
-    const hasReanime = reanime.length > 0;
-    const hasVs = aniEmbeds.some(e => e.server.includes('Vidstream'));
-    const hasH = aniEmbeds.some(e => e.server === 'H-PLAY');
-    const hasKai = aniEmbeds.some(e => e.server === 'KAI HD');
-
-    return `
-      <button type="button" class="tab-btn has-ripple ${defaultTab === 'main-hd' ? 'active' : (hasReanime ? '' : 'dead')}" data-action="tab" data-tab="main-hd"><span class="tab-text">MAIN HD</span></button>
-      <button type="button" class="tab-btn has-ripple ${defaultTab === 'vs-embed' ? 'active' : (hasVs ? '' : 'dead')}" data-action="tab" data-tab="vs-embed"><span class="tab-text">VS EMBED</span></button>
-      <button type="button" class="tab-btn has-ripple ${defaultTab === 'h-embed' ? 'active' : (hasH ? '' : 'dead')}" data-action="tab" data-tab="h-embed"><span class="tab-text">H EMBED</span></button>
-      <button type="button" class="tab-btn has-ripple ${defaultTab === 'kai-embed' ? 'active' : (hasKai ? '' : 'dead')}" data-action="tab" data-tab="kai-embed"><span class="tab-text">KAI EMBED</span></button>
-    `;
-  } else {
-    const hasMain = tooniboy.length > 0;
-    const hasEmbeds = tmdbEmbeds.length > 0;
-    return `
-      <button type="button" class="tab-btn has-ripple ${defaultTab === 'main' ? 'active' : (hasMain ? '' : 'dead')}" data-action="tab" data-tab="main"><span class="tab-text">MAIN</span></button>
-      <button type="button" class="tab-btn has-ripple ${defaultTab === 'embeds' ? 'active' : (hasEmbeds ? '' : 'dead')}" data-action="tab" data-tab="embeds"><span class="tab-text">EMBEDS</span></button>
-    `;
+    const combined = combineAnimeStreams(reanime, aniEmbeds);
+    return ANIME_TABS.map(tab => {
+      const has = hasStreamsForTab(tab, combined);
+      const isActive = defaultTab === tab.id;
+      const cls = isActive ? 'active' : (has ? '' : 'dead');
+      return `<button type="button" class="tab-btn has-ripple ${cls}" data-action="tab" data-tab="${escapeHtml(tab.id)}"><span class="tab-text">${escapeHtml(tab.label)}</span></button>`;
+    }).join('');
   }
+
+  const hasMain = tooniboy.length > 0;
+  const hasEmbeds = tmdbEmbeds.length > 0;
+  return `
+    <button type="button" class="tab-btn has-ripple ${defaultTab === 'main' ? 'active' : (hasMain ? '' : 'dead')}" data-action="tab" data-tab="main"><span class="tab-text">MAIN</span></button>
+    <button type="button" class="tab-btn has-ripple ${defaultTab === 'embeds' ? 'active' : (hasEmbeds ? '' : 'dead')}" data-action="tab" data-tab="embeds"><span class="tab-text">EMBEDS</span></button>
+  `;
 }
 
 function makePlainButtons(tabActive: boolean, streams: any[], activeUrl: string): string {
@@ -188,6 +191,30 @@ function makeGroups(tabActive: boolean, groups: { label: string; streams: any[] 
   }).join('');
 }
 
+/**
+ * Render the content area for one anime tab, based on its registry definition.
+ * - If `hasSubDub` is true AND every stream has a type ('sub' | 'dub') → render
+ *   SUB/DUB groups.
+ * - Otherwise → render a flat 2-column grid (safe fallback for mixed/typeless).
+ */
+function renderAnimeTabContent(tab: AnimeTabDef, streams: any[], tabActive: boolean, activeUrl: string): string {
+  if (!tab.hasSubDub) {
+    return `<div class="btn-grid">${makePlainButtons(tabActive, streams, activeUrl)}</div>`;
+  }
+
+  const allTyped = streams.every(s => s.type === 'sub' || s.type === 'dub');
+  if (!allTyped) {
+    return `<div class="btn-grid">${makePlainButtons(tabActive, streams, activeUrl)}</div>`;
+  }
+
+  const subStreams = streams.filter(s => s.type === 'sub');
+  const dubStreams = streams.filter(s => s.type === 'dub');
+  return makeGroups(tabActive, [
+    { label: 'SUB', streams: subStreams },
+    { label: 'DUB', streams: dubStreams }
+  ], activeUrl);
+}
+
 export function renderServerContents(
   type: string,
   defaultTab: string,
@@ -199,87 +226,48 @@ export function renderServerContents(
   const activeUrl = resolveInitialUrl(type, defaultTab, tooniboy, reanime, tmdbEmbeds, aniEmbeds);
 
   if (type === 'ani') {
-    const subReanime = reanime.filter(s => s.type === 'sub');
-    const dubReanime = reanime.filter(s => s.type === 'dub');
+    const combined = combineAnimeStreams(reanime, aniEmbeds);
 
-    const vsSub = aniEmbeds.filter(e => e.server.includes('Vidstream') && e.type === 'sub');
-    const vsDub = aniEmbeds.filter(e => e.server.includes('Vidstream') && e.type === 'dub');
-    const hPlay = aniEmbeds.filter(e => e.server === 'H-PLAY');
-
-    const kaiSub = aniEmbeds.filter(e => e.server === 'KAI HD' && e.type === 'sub');
-    const kaiDub = aniEmbeds.filter(e => e.server === 'KAI HD' && e.type === 'dub');
-
-    const mainContent = reanime.length > 0
-      ? (makeGroups(defaultTab === 'main-hd', [
-          { label: 'SUB', streams: subReanime },
-          { label: 'DUB', streams: dubReanime }
-        ], activeUrl) || emptyState('No streams in MAIN HD', 'Try VS EMBED, H EMBED or KAI EMBED.'))
-      : emptyState('No streams in MAIN HD', 'Try VS EMBED, H EMBED or KAI EMBED.');
-
-    const vsContent = (vsSub.length || vsDub.length)
-      ? makeGroups(defaultTab === 'vs-embed', [
-          { label: 'SUB', streams: vsSub },
-          { label: 'DUB', streams: vsDub }
-        ], activeUrl)
-      : emptyState('No streams in VS EMBED', 'Try another tab or choose a different server.');
-
-    const hContent = hPlay.length
-      ? `<div class="btn-grid">${makePlainButtons(defaultTab === 'h-embed', hPlay, activeUrl)}</div>`
-      : emptyState('No streams in H EMBED', 'Try VS EMBED or KAI EMBED.');
-
-    const kaiContent = (kaiSub.length || kaiDub.length)
-      ? makeGroups(defaultTab === 'kai-embed', [
-          { label: 'SUB', streams: kaiSub },
-          { label: 'DUB', streams: kaiDub }
-        ], activeUrl)
-      : emptyState('No streams in KAI EMBED', 'Try another tab or choose a different server.');
-
-    return `
-      <div class="server-content ${defaultTab === 'main-hd' ? 'active' : ''}" id="tab-main-hd">
-        ${mainContent}
-      </div>
-
-      <div class="server-content ${defaultTab === 'vs-embed' ? 'active' : ''}" id="tab-vs-embed">
-        ${vsContent}
-      </div>
-
-      <div class="server-content ${defaultTab === 'h-embed' ? 'active' : ''}" id="tab-h-embed">
-        ${hContent}
-      </div>
-
-      <div class="server-content ${defaultTab === 'kai-embed' ? 'active' : ''}" id="tab-kai-embed">
-        ${kaiContent}
-      </div>
-    `;
-  } else {
-    const zixoStreams = tmdbEmbeds.filter((s: any) => s.server === 'Zixo');
-    const normalEmbeds = tmdbEmbeds.filter((s: any) => s.server !== 'Zixo');
-
-    const activeZixo = defaultTab === 'embeds'
-      ? zixoStreams.find((s: any) => s.url === activeUrl)
-      : null;
-
-    const normalButtons = makePlainButtons(defaultTab === 'embeds', normalEmbeds, activeUrl);
-    const zixoBtn = zixoStreams.length
-      ? renderZixoBtn(!!activeZixo, activeZixo ? (activeZixo.langLabel || activeZixo.server) : '')
-      : '';
-
-    const mainContent = tooniboy.length > 0
-      ? `<div class="btn-grid">${makePlainButtons(defaultTab === 'main', tooniboy, activeUrl)}</div>`
-      : emptyState('No streams in MAIN', 'Try the EMBEDS tab or pick another provider.');
-
-    const embedsContent = (normalButtons || zixoBtn)
-      ? `<div class="btn-grid">${normalButtons}${zixoBtn}</div>`
-      : emptyState('No streams in EMBEDS', 'Try another provider or switch to MAIN.');
-
-    return `
-      <div class="server-content ${defaultTab === 'main' ? 'active' : ''}" id="tab-main">
-        ${mainContent}
-      </div>
-
-      <div class="server-content ${defaultTab === 'embeds' ? 'active' : ''}" id="tab-embeds">
-        ${embedsContent}
-      </div>
-    `;
+    return ANIME_TABS.map(tab => {
+      const streams = filterStreamsForTab(tab, combined);
+      const isActive = defaultTab === tab.id;
+      const content = streams.length
+        ? renderAnimeTabContent(tab, streams, isActive, activeUrl)
+        : emptyState(tab.emptyTitle, tab.emptySub);
+      return `<div class="server-content ${isActive ? 'active' : ''}" id="tab-${escapeHtml(tab.id)}">
+        ${content}
+      </div>`;
+    }).join('');
   }
+
+  // ── TMDB / Movie / TV route (unchanged structure) ──
+  const zixoStreams = tmdbEmbeds.filter((s: any) => s.server === 'Zixo');
+  const normalEmbeds = tmdbEmbeds.filter((s: any) => s.server !== 'Zixo');
+
+  const activeZixo = defaultTab === 'embeds'
+    ? zixoStreams.find((s: any) => s.url === activeUrl)
+    : null;
+
+  const normalButtons = makePlainButtons(defaultTab === 'embeds', normalEmbeds, activeUrl);
+  const zixoBtn = zixoStreams.length
+    ? renderZixoBtn(!!activeZixo, activeZixo ? (activeZixo.langLabel || activeZixo.server) : '')
+    : '';
+
+  const mainContent = tooniboy.length > 0
+    ? `<div class="btn-grid">${makePlainButtons(defaultTab === 'main', tooniboy, activeUrl)}</div>`
+    : emptyState('No streams in MAIN', 'Try the EMBEDS tab or pick another provider.');
+
+  const embedsContent = (normalButtons || zixoBtn)
+    ? `<div class="btn-grid">${normalButtons}${zixoBtn}</div>`
+    : emptyState('No streams in EMBEDS', 'Try another provider or switch to MAIN.');
+
+  return `
+    <div class="server-content ${defaultTab === 'main' ? 'active' : ''}" id="tab-main">
+      ${mainContent}
+    </div>
+
+    <div class="server-content ${defaultTab === 'embeds' ? 'active' : ''}" id="tab-embeds">
+      ${embedsContent}
+    </div>
+  `;
 }
