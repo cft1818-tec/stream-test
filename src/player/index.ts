@@ -6,6 +6,10 @@ import {
   renderZixoPicker,
   escapeHtml
 } from './components';
+import {
+  combineAnimeStreams,
+  getAnimeDefaultTab
+} from './animeRegistry';
 import { getPlayerScripts } from './scripts';
 
 export function generatePlayerHTML(
@@ -22,19 +26,14 @@ export function generatePlayerHTML(
   const tmdbEmbeds = streams.filter(s => s.source === 'embed' && type !== 'ani');
   const aniEmbeds = streams.filter(s => s.source === 'embed' && type === 'ani');
 
+  // ── Default Tab Logic (Priority Based) ──
+  // Anime: registry-driven via animeRegistry.ts (ANIME_TABS[].priority).
+  //        Add/reorder/rename anime tabs there — this file stays untouched.
+  // TMDB:  main if tooniboy streams exist, otherwise embeds.
   let defaultTab = '';
   if (type === 'ani') {
-    if (reanimeStreams.length > 0) {
-      defaultTab = 'main-hd';
-    } else if (aniEmbeds.some(e => e.server.includes('Vidstream'))) {
-      defaultTab = 'vs-embed';
-    } else if (aniEmbeds.some(e => e.server === 'H-PLAY')) {
-      defaultTab = 'h-embed';
-    } else if (aniEmbeds.some(e => e.server === 'KAI HD')) {
-      defaultTab = 'kai-embed';
-    } else {
-      defaultTab = 'main-hd';
-    }
+    const combined = combineAnimeStreams(reanimeStreams, aniEmbeds);
+    defaultTab = getAnimeDefaultTab(combined);
   } else {
     if (tooniboyStreams.length > 0) {
       defaultTab = 'main';
@@ -43,6 +42,7 @@ export function generatePlayerHTML(
     }
   }
 
+  // Numbering Duplicate Tooniboy Servers
   const serverCount: Record<string, number> = {};
   tooniboyStreams.forEach(s => { serverCount[s.server] = (serverCount[s.server] || 0) + 1; });
   const serverCurrentIndex: Record<string, number> = {};
@@ -52,6 +52,7 @@ export function generatePlayerHTML(
     return { ...s, displayName: `${s.server}${num}` };
   });
 
+  // Purono achoron hubohu: initial iframe src = streams[0]?.url
   const initialUrl = (streams[0] && streams[0].url) ? streams[0].url : '';
   const iframeSrcAttr = initialUrl ? ` src="${escapeHtml(initialUrl)}"` : '';
 
