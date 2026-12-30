@@ -1,6 +1,6 @@
 import { CONFIG } from './config';
 
-const TIMEOUT_MS = 5000;
+const TIMEOUT_MS = 8000;
 
 export async function getTmdbToImdb(tmdbId: string, type: 'tv' | 'movie'): Promise<string | null> {
   const controller = new AbortController();
